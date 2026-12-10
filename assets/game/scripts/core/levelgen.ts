@@ -175,9 +175,19 @@ function buildSlots(
 ): SlotDef[] {
     const layout = slotLayoutFor(partIds.length);
     const slots: SlotDef[] = [];
+    // 逐行均分：10 件在 4 列 × 3 行里排成 4/3/3，而不是 4/4/2
+    const rowCounts: number[] = [];
+    let remaining = partIds.length;
+    for (let row = 0; row < layout.rowY.length; row++) {
+        const rowsLeft = layout.rowY.length - row;
+        const take = Math.min(layout.columns, Math.ceil(remaining / Math.max(1, rowsLeft)));
+        rowCounts.push(take);
+        remaining -= take;
+    }
+
     let cursor = 0;
-    for (let row = 0; row < layout.rowY.length && cursor < partIds.length; row++) {
-        const rowCount = Math.min(layout.columns, partIds.length - cursor);
+    for (let row = 0; row < rowCounts.length; row++) {
+        const rowCount = rowCounts[row];
         for (let i = 0; i < rowCount; i++) {
             const partId = partIds[cursor];
             const part = PARTS[partId];

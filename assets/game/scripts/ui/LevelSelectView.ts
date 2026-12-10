@@ -50,6 +50,7 @@ const CHAPTER_HEIGHT = 96;
 const ARROW_SIZE = 56;
 
 const GRID_TOP = 720;
+const GRID_SHIFT_Y = 48;
 const GRID_COLUMNS = 4;
 const GRID_ROWS = 6;
 const GRID_GAP = 8;
@@ -168,6 +169,7 @@ export class LevelSelectView implements View {
         // 关卡网格
         const grid = createNode('grid', root);
         setSize(grid, GRID_WIDTH, GRID_TOP - (BOTTOM_Y + BOTTOM_HEIGHT / 2 + 10));
+        setPos(grid, 0, -GRID_SHIFT_Y);
         this.grid = grid;
 
         // 底部
@@ -360,7 +362,8 @@ export class LevelSelectView implements View {
         const stars = save.stars[levelId] ?? 0;
         const unlocked = index <= unlockedIndex;
         const state: CellState = stars > 0 ? 'cleared' : unlocked ? 'playable' : 'locked';
-        const isNext = index === Math.min(unlockedIndex, LEVEL_COUNT - 1);
+        const isNext =
+            stars === 0 && index === Math.min(unlockedIndex, LEVEL_COUNT - 1);
 
         cell.graphics.clear();
         cell.graphics.fillColor = cellFill(state);
