@@ -1,0 +1,2042 @@
+{
+  "tool": "process_parts.py",
+  "input": "tools\\raw\\parts",
+  "output": "assets\\game\\res\\parts",
+  "params": {
+    "canvas": 256,
+    "longEdge": 205,
+    "tolerance": 24,
+    "maskThreshold": 128
+  },
+  "thresholds": {
+    "coverage": [
+      0.35,
+      0.95
+    ],
+    "maxCenterOffset": 6.0,
+    "minMargin": 4
+  },
+  "summary": {
+    "total": 48,
+    "passed": 48,
+    "failed": 0
+  },
+  "files": [
+    {
+      "file": "part_air_filter.png",
+      "id": "air_filter",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          192
+        ],
+        "scale": 0.1532
+      },
+      "metrics": {
+        "coverage": 0.5616,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_air_filter.png",
+        "part_air_filter_mask.png"
+      ]
+    },
+    {
+      "file": "part_airlock_seal.png",
+      "id": "airlock_seal",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          202,
+          205
+        ],
+        "scale": 0.1484
+      },
+      "metrics": {
+        "coverage": 0.3502,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_airlock_seal.png",
+        "part_airlock_seal_mask.png"
+      ]
+    },
+    {
+      "file": "part_antenna_mast.png",
+      "id": "antenna_mast",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          182,
+          205
+        ],
+        "scale": 0.1631
+      },
+      "metrics": {
+        "coverage": 0.3612,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_antenna_mast.png",
+        "part_antenna_mast_mask.png"
+      ]
+    },
+    {
+      "file": "part_armor_bolt.png",
+      "id": "armor_bolt",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          173,
+          205
+        ],
+        "scale": 0.1925
+      },
+      "metrics": {
+        "coverage": 0.3605,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_armor_bolt.png",
+        "part_armor_bolt_mask.png"
+      ]
+    },
+    {
+      "file": "part_armor_plate.png",
+      "id": "armor_plate",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          189
+        ],
+        "scale": 0.1477
+      },
+      "metrics": {
+        "coverage": 0.4323,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_armor_plate.png",
+        "part_armor_plate_mask.png"
+      ]
+    },
+    {
+      "file": "part_beacon.png",
+      "id": "beacon",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          200
+        ],
+        "scale": 0.1895
+      },
+      "metrics": {
+        "coverage": 0.4728,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_beacon.png",
+        "part_beacon_mask.png"
+      ]
+    },
+    {
+      "file": "part_bow_cone.png",
+      "id": "bow_cone",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          191
+        ],
+        "scale": 0.1617
+      },
+      "metrics": {
+        "coverage": 0.3503,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_bow_cone.png",
+        "part_bow_cone_mask.png"
+      ]
+    },
+    {
+      "file": "part_bridge_console.png",
+      "id": "bridge_console",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          129
+        ],
+        "scale": 0.1441
+      },
+      "metrics": {
+        "coverage": 0.3572,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_bridge_console.png",
+        "part_bridge_console_mask.png"
+      ]
+    },
+    {
+      "file": "part_bridge_dome.png",
+      "id": "bridge_dome",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          145
+        ],
+        "scale": 0.1669
+      },
+      "metrics": {
+        "coverage": 0.3596,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_bridge_dome.png",
+        "part_bridge_dome_mask.png"
+      ]
+    },
+    {
+      "file": "part_bumper.png",
+      "id": "bumper",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          137
+        ],
+        "scale": 0.1336
+      },
+      "metrics": {
+        "coverage": 0.4063,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_bumper.png",
+        "part_bumper_mask.png"
+      ]
+    },
+    {
+      "file": "part_cabin_panel.png",
+      "id": "cabin_panel",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          146
+        ],
+        "scale": 0.1382
+      },
+      "metrics": {
+        "coverage": 0.456,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_cabin_panel.png",
+        "part_cabin_panel_mask.png"
+      ]
+    },
+    {
+      "file": "part_control_lever.png",
+      "id": "control_lever",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          196,
+          205
+        ],
+        "scale": 0.1912
+      },
+      "metrics": {
+        "coverage": 0.3727,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_control_lever.png",
+        "part_control_lever_mask.png"
+      ]
+    },
+    {
+      "file": "part_coolant_pipe.png",
+      "id": "coolant_pipe",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          203,
+          205
+        ],
+        "scale": 0.1553
+      },
+      "metrics": {
+        "coverage": 0.5508,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_coolant_pipe.png",
+        "part_coolant_pipe_mask.png"
+      ]
+    },
+    {
+      "file": "part_engine_core.png",
+      "id": "engine_core",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          203
+        ],
+        "scale": 0.1594
+      },
+      "metrics": {
+        "coverage": 0.5098,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_engine_core.png",
+        "part_engine_core_mask.png"
+      ]
+    },
+    {
+      "file": "part_engine_mount.png",
+      "id": "engine_mount",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          145
+        ],
+        "scale": 0.1406
+      },
+      "metrics": {
+        "coverage": 0.4423,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_engine_mount.png",
+        "part_engine_mount_mask.png"
+      ]
+    },
+    {
+      "file": "part_exhaust_ring.png",
+      "id": "exhaust_ring",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          202,
+          205
+        ],
+        "scale": 0.161
+      },
+      "metrics": {
+        "coverage": 0.4121,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_exhaust_ring.png",
+        "part_exhaust_ring_mask.png"
+      ]
+    },
+    {
+      "file": "part_fuel_cap.png",
+      "id": "fuel_cap",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          166
+        ],
+        "scale": 0.1876
+      },
+      "metrics": {
+        "coverage": 0.4174,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_fuel_cap.png",
+        "part_fuel_cap_mask.png"
+      ]
+    },
+    {
+      "file": "part_fuel_pipe.png",
+      "id": "fuel_pipe",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          182,
+          205
+        ],
+        "scale": 0.1471
+      },
+      "metrics": {
+        "coverage": 0.4032,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_fuel_pipe.png",
+        "part_fuel_pipe_mask.png"
+      ]
+    },
+    {
+      "file": "part_fuel_pump.png",
+      "id": "fuel_pump",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          167
+        ],
+        "scale": 0.1707
+      },
+      "metrics": {
+        "coverage": 0.4379,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_fuel_pump.png",
+        "part_fuel_pump_mask.png"
+      ]
+    },
+    {
+      "file": "part_fuel_tank.png",
+      "id": "fuel_tank",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          119
+        ],
+        "scale": 0.1575
+      },
+      "metrics": {
+        "coverage": 0.3511,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_fuel_tank.png",
+        "part_fuel_tank_mask.png"
+      ]
+    },
+    {
+      "file": "part_fuel_valve.png",
+      "id": "fuel_valve",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          181,
+          205
+        ],
+        "scale": 0.1663
+      },
+      "metrics": {
+        "coverage": 0.4091,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_fuel_valve.png",
+        "part_fuel_valve_mask.png"
+      ]
+    },
+    {
+      "file": "part_grow_light.png",
+      "id": "grow_light",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          165
+        ],
+        "scale": 0.1554
+      },
+      "metrics": {
+        "coverage": 0.4359,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_grow_light.png",
+        "part_grow_light_mask.png"
+      ]
+    },
+    {
+      "file": "part_hatch_door.png",
+      "id": "hatch_door",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          201,
+          205
+        ],
+        "scale": 0.1553
+      },
+      "metrics": {
+        "coverage": 0.6183,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_hatch_door.png",
+        "part_hatch_door_mask.png"
+      ]
+    },
+    {
+      "file": "part_heat_shield.png",
+      "id": "heat_shield",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          197,
+          205
+        ],
+        "scale": 0.1507
+      },
+      "metrics": {
+        "coverage": 0.5983,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_heat_shield.png",
+        "part_heat_shield_mask.png"
+      ]
+    },
+    {
+      "file": "part_heater.png",
+      "id": "heater",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          193
+        ],
+        "scale": 0.1817
+      },
+      "metrics": {
+        "coverage": 0.565,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_heater.png",
+        "part_heater_mask.png"
+      ]
+    },
+    {
+      "file": "part_hull_plate.png",
+      "id": "hull_plate",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          201
+        ],
+        "scale": 0.1538
+      },
+      "metrics": {
+        "coverage": 0.6287,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_hull_plate.png",
+        "part_hull_plate_mask.png"
+      ]
+    },
+    {
+      "file": "part_hull_rivet.png",
+      "id": "hull_rivet",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          141
+        ],
+        "scale": 0.1379
+      },
+      "metrics": {
+        "coverage": 0.4404,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_hull_rivet.png",
+        "part_hull_rivet_mask.png"
+      ]
+    },
+    {
+      "file": "part_keel_beam.png",
+      "id": "keel_beam",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          176
+        ],
+        "scale": 0.1619
+      },
+      "metrics": {
+        "coverage": 0.3823,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_keel_beam.png",
+        "part_keel_beam_mask.png"
+      ]
+    },
+    {
+      "file": "part_ladder.png",
+      "id": "ladder",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          203
+        ],
+        "scale": 0.1513
+      },
+      "metrics": {
+        "coverage": 0.635,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_ladder.png",
+        "part_ladder_mask.png"
+      ]
+    },
+    {
+      "file": "part_med_pod.png",
+      "id": "med_pod",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          165,
+          205
+        ],
+        "scale": 0.1745
+      },
+      "metrics": {
+        "coverage": 0.3972,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_med_pod.png",
+        "part_med_pod_mask.png"
+      ]
+    },
+    {
+      "file": "part_monitor.png",
+      "id": "monitor",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          189,
+          205
+        ],
+        "scale": 0.1811
+      },
+      "metrics": {
+        "coverage": 0.563,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_monitor.png",
+        "part_monitor_mask.png"
+      ]
+    },
+    {
+      "file": "part_nav_gyro.png",
+      "id": "nav_gyro",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          170,
+          205
+        ],
+        "scale": 0.163
+      },
+      "metrics": {
+        "coverage": 0.4038,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_nav_gyro.png",
+        "part_nav_gyro_mask.png"
+      ]
+    },
+    {
+      "file": "part_nozzle.png",
+      "id": "nozzle",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          193
+        ],
+        "scale": 0.1683
+      },
+      "metrics": {
+        "coverage": 0.3875,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_nozzle.png",
+        "part_nozzle_mask.png"
+      ]
+    },
+    {
+      "file": "part_oxygen_tank.png",
+      "id": "oxygen_tank",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          140
+        ],
+        "scale": 0.1412
+      },
+      "metrics": {
+        "coverage": 0.3614,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_oxygen_tank.png",
+        "part_oxygen_tank_mask.png"
+      ]
+    },
+    {
+      "file": "part_pilot_seat.png",
+      "id": "pilot_seat",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          152,
+          205
+        ],
+        "scale": 0.1402
+      },
+      "metrics": {
+        "coverage": 0.3784,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_pilot_seat.png",
+        "part_pilot_seat_mask.png"
+      ]
+    },
+    {
+      "file": "part_porthole.png",
+      "id": "porthole",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          203
+        ],
+        "scale": 0.1544
+      },
+      "metrics": {
+        "coverage": 0.511,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_porthole.png",
+        "part_porthole_mask.png"
+      ]
+    },
+    {
+      "file": "part_pressure_gauge.png",
+      "id": "pressure_gauge",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          202,
+          205
+        ],
+        "scale": 0.1512
+      },
+      "metrics": {
+        "coverage": 0.6301,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_pressure_gauge.png",
+        "part_pressure_gauge_mask.png"
+      ]
+    },
+    {
+      "file": "part_radar_dish.png",
+      "id": "radar_dish",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          142,
+          205
+        ],
+        "scale": 0.1578
+      },
+      "metrics": {
+        "coverage": 0.3591,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_radar_dish.png",
+        "part_radar_dish_mask.png"
+      ]
+    },
+    {
+      "file": "part_radio_unit.png",
+      "id": "radio_unit",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          172
+        ],
+        "scale": 0.1743
+      },
+      "metrics": {
+        "coverage": 0.4571,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_radio_unit.png",
+        "part_radio_unit_mask.png"
+      ]
+    },
+    {
+      "file": "part_rib_frame.png",
+      "id": "rib_frame",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          196,
+          205
+        ],
+        "scale": 0.1628
+      },
+      "metrics": {
+        "coverage": 0.3654,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_rib_frame.png",
+        "part_rib_frame_mask.png"
+      ]
+    },
+    {
+      "file": "part_shield_emitter.png",
+      "id": "shield_emitter",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          192,
+          205
+        ],
+        "scale": 0.1541
+      },
+      "metrics": {
+        "coverage": 0.5631,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          0.0,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_shield_emitter.png",
+        "part_shield_emitter_mask.png"
+      ]
+    },
+    {
+      "file": "part_star_map.png",
+      "id": "star_map",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          182
+        ],
+        "scale": 0.1622
+      },
+      "metrics": {
+        "coverage": 0.4614,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_star_map.png",
+        "part_star_map_mask.png"
+      ]
+    },
+    {
+      "file": "part_stern_block.png",
+      "id": "stern_block",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          143
+        ],
+        "scale": 0.1197
+      },
+      "metrics": {
+        "coverage": 0.3965,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_stern_block.png",
+        "part_stern_block_mask.png"
+      ]
+    },
+    {
+      "file": "part_thruster_rcs.png",
+      "id": "thruster_rcs",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          204
+        ],
+        "scale": 0.1872
+      },
+      "metrics": {
+        "coverage": 0.4068,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_thruster_rcs.png",
+        "part_thruster_rcs_mask.png"
+      ]
+    },
+    {
+      "file": "part_turbine.png",
+      "id": "turbine",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          203
+        ],
+        "scale": 0.1478
+      },
+      "metrics": {
+        "coverage": 0.4397,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_turbine.png",
+        "part_turbine_mask.png"
+      ]
+    },
+    {
+      "file": "part_water_recycler.png",
+      "id": "water_recycler",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          181
+        ],
+        "scale": 0.1698
+      },
+      "metrics": {
+        "coverage": 0.5072,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_water_recycler.png",
+        "part_water_recycler_mask.png"
+      ]
+    },
+    {
+      "file": "part_window_frame.png",
+      "id": "window_frame",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          205
+        ],
+        "scale": 0.1562
+      },
+      "metrics": {
+        "coverage": 0.6413,
+        "centerOffset": 0.707,
+        "centerDelta": [
+          -0.5,
+          -0.5
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_window_frame.png",
+        "part_window_frame_mask.png"
+      ]
+    },
+    {
+      "file": "part_wing_fin.png",
+      "id": "wing_fin",
+      "ok": true,
+      "reasons": [],
+      "needsManual": false,
+      "notes": [],
+      "source": {
+        "width": 1920,
+        "height": 1920,
+        "backgroundKeyed": true,
+        "backgroundColor": [
+          255,
+          0,
+          255
+        ]
+      },
+      "output": {
+        "size": [
+          256,
+          256
+        ],
+        "bodySize": [
+          205,
+          194
+        ],
+        "scale": 0.1837
+      },
+      "metrics": {
+        "coverage": 0.4999,
+        "centerOffset": 0.5,
+        "centerDelta": [
+          -0.5,
+          0.0
+        ],
+        "margin": 25
+      },
+      "outputs": [
+        "part_wing_fin.png",
+        "part_wing_fin_mask.png"
+      ]
+    }
+  ]
+}

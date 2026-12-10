@@ -1,0 +1,13 @@
+特效素材来源
+============
+
+fx/fx_place.png、fx/fx_wrong.png、fx/fx_win.png
+  由 pixelfx 0.3.1（MIT License）生成：
+  - 源效果：pickups/collect-burst、spawn/poof、impacts/crit-hit
+  - 导出参数：15fps、调色板改为本作青色 / 红色 / 金色三套
+  - 重排：tools/bake_fx.py 缩至 50% 并拼成单行雪碧图，运行时按 2 倍最近邻放大
+
+pixelfx 的部分效果改编自 Sprite Fusion 的开源像素 VFX
+(https://www.spritefusion.com/pixel-art-vfx)，Copyright (c) 2026 Hugo Duprez，MIT License。
+
+其余背景、面板、按钮、图标、徽章均由 tools/gen_art.py 程序化生成，无第三方素材。
