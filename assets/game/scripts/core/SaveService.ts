@@ -30,7 +30,7 @@ export interface SaveData {
 
 const SAVE_KEY = 'starship.v1.save';
 const CURRENT_VERSION = 1;
-const POWERUP_IDS: PowerupId[] = ['hint', 'addTime', 'assist', 'skip'];
+const POWERUP_IDS: PowerupId[] = ['hint', 'addTime', 'assist'];
 
 /**
  * 版本迁移钩子：key 为来源版本号，函数负责把 v(n) 数据迁到 v(n+1)。

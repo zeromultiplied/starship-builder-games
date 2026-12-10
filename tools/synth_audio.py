@@ -6,7 +6,7 @@
 
 输出 16bit / 22050Hz / 单声道 WAV，文件名遵循 spec 接口契约 §11：
 sfx_click / sfx_pick / sfx_drop / sfx_correct / sfx_wrong / sfx_step / sfx_tick /
-sfx_win / sfx_fail / sfx_takeoff / sfx_engine 与 bgm_space。
+sfx_threat / sfx_win / sfx_fail / sfx_takeoff / sfx_engine 与 bgm_space。
 
 采样率取 22050：微信小游戏包体积敏感，UI 音效与低频环境音在这个采样率下听感无明显损失，
 但体积减半（BGM 从 2.7MB 降到约 1MB）。
@@ -209,6 +209,24 @@ def sfx_tick(rng: np.random.Generator) -> np.ndarray:
     return out
 
 
+def sfx_threat(rng: np.random.Generator) -> np.ndarray:
+    """暗潮逼近的低频咆哮：两次下沉的呼吸，约 1.6s。"""
+    dur = 1.6
+    n = n_samples(dur)
+    t = np.arange(n) / SR
+    u = t / dur
+    low = shaped_noise(n, rng, bandpass(42.0, 220.0))
+    growl = (
+        np.sin(2.0 * np.pi * 54.0 * t + 2.6 * np.sin(2.0 * np.pi * 6.5 * t))
+        + 0.45 * np.sin(2.0 * np.pi * 81.0 * t)
+        + 0.22 * np.sin(2.0 * np.pi * 108.0 * t)
+    )
+    pulse_a = np.exp(-((t - 0.42) / 0.22) ** 2)
+    pulse_b = np.exp(-((t - 1.05) / 0.30) ** 2)
+    env = (pulse_a + 0.85 * pulse_b) * (0.55 + 0.45 * u)
+    return (growl * 0.65 + low * 0.55) * env
+
+
 def sfx_win(rng: np.random.Generator) -> np.ndarray:
     """关卡胜利的上行琶音，约 1.2s。"""
     dur = 1.2
@@ -351,6 +369,7 @@ SOUNDS = (
     ("sfx_takeoff.wav", sfx_takeoff, 3.000, True),
     ("sfx_engine.wav", sfx_engine, 1.500, True),
     ("bgm_space.wav", bgm_space, BGM_SECONDS, False),  # 循环音频不加淡入淡出
+    ("sfx_threat.wav", sfx_threat, 1.600, True),  # 放在末尾，避免改变既有音效的随机种子
 )
 
 

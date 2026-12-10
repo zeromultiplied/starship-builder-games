@@ -29,7 +29,7 @@ const ILLUSTRATION_MAX_HEIGHT = THEME.design.height / 2;
 const NAME_HEIGHT = THEME.fontSize.heading + THEME.spacing.xs;
 const EMBLEM_SIZE = 34;
 const STORY_LINE_HEIGHT = THEME.fontSize.body + THEME.spacing.xs;
-const STORY_HEIGHT = STORY_LINE_HEIGHT * 3;
+const STORY_HEIGHT = STORY_LINE_HEIGHT * 4;
 const HINT_HEIGHT = THEME.fontSize.caption + THEME.spacing.xs;
 const GAP = THEME.spacing.md;
 
@@ -59,7 +59,7 @@ export class StoryView {
     constructor(
         parent: Node,
         systemId: string,
-        systemName: string,
+        title: string,
         story: string,
         onClose: () => void,
         cropped: SpriteFrame | null = null,
@@ -101,7 +101,7 @@ export class StoryView {
         addSprite(emblemNode, services().assets.getSpriteFrame(systemEmblem(systemId)));
         setPos(emblemNode, -TEXT_WIDTH / 2 + EMBLEM_SIZE / 2, 0);
         const name = createNode('systemName', nameRow);
-        addLabel(name, systemName, {
+        addLabel(name, title, {
             fontSize: THEME.fontSize.heading,
             color: THEME.color.primary,
             bold: true,

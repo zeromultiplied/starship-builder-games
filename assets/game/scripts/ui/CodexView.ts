@@ -1,7 +1,7 @@
 /**
  * 零件蓝图图鉴（scripts/ui/CodexView.ts）
  *
- * 按系统分页：8 页，每页 6 个零件（3 列 × 2 行）。
+ * 按系统分页：8 页，每页 10 个零件（4 列 × 3 行，最后一行留空位）。
  * 页头是系统徽章 + 系统名 + 一句话说明，右侧是页码与本页解锁进度。
  *
  * 已解锁：彩色贴图 + 名称 + desc；未解锁：剪影贴图 +「???」。
@@ -22,7 +22,7 @@ import {
 } from 'cc';
 import { ViewId } from '../core/EventBus';
 import { levelArt } from '../config/art';
-import { PARTS, PART_IDS, PartDef, partMaskPath, partSpritePath } from '../config/parts';
+import { PARTS, PartDef, partMaskPath, partSpritePath } from '../config/parts';
 import { SYSTEMS, SYSTEM_ORDER, SystemDef } from '../config/ship';
 import { STRINGS } from '../config/strings';
 import { services } from '../core/Services';
@@ -53,29 +53,32 @@ export interface CodexParams {
     back: ViewId;
 }
 
-const COLUMNS = 3;
+/** 图鉴每页 4 列 × 3 行：每系统 10 个零件正好一页放下 */
+const COLUMNS = 4;
 const CENTER_X = THEME.design.width / 2;
 const TITLE_Y = THEME.design.height - THEME.spacing.xl;
 const HEADER_Y = TITLE_Y - 66;
 const HEADER_EMBLEM = 54;
 const GRID_WIDTH = THEME.design.width - THEME.spacing.md * 2;
 const CELL_GAP = THEME.spacing.md;
-const CELL_WIDTH = (GRID_WIDTH - CELL_GAP * 2) / COLUMNS;
-const CAPTION_LINE_HEIGHT = THEME.fontSize.caption + THEME.spacing.xs;
-const PART_BOX = maxPartSize();
+const CELL_WIDTH = (GRID_WIDTH - CELL_GAP * (COLUMNS - 1)) / COLUMNS;
+const CAPTION_LINE_HEIGHT = THEME.fontSize.caption + 6;
+const PART_BOX = 96;
+/** 图鉴里的零件按比例缩小，保证四列也能放下最大号零件 */
+const PART_RENDER_SCALE = 0.82;
 /**
- * 格子高度由纵向可用范围反推（页头下沿 → 底部按钮上沿），不按内容累加，
- * 否则两行卡片只占上半屏，底部会空出四分之一屏。
- * 内容块（零件图 + 名称 + 两行说明）上下用 CELL_PAD_TOP 对齐，剩余高度自然落在下方。
+ * 格子高度由纵向可用范围反推（页头下沿 → 底部按钮上沿），
+ * 3 行卡片正好铺满。
  */
-const CELL_HEIGHT = 296;
-const CELL_PAD_TOP = 50;
+const CELL_HEIGHT = 210;
+const CELL_PAD_TOP = THEME.spacing.sm;
 const COLUMN_STEP = CELL_WIDTH + CELL_GAP;
 const ROW_STEP = CELL_HEIGHT + CELL_GAP;
 const GRID_TOP = HEADER_Y - THEME.spacing.xl;
 const SPRITE_Y = CELL_HEIGHT / 2 - CELL_PAD_TOP - PART_BOX / 2;
-const NAME_Y = SPRITE_Y - PART_BOX / 2 - THEME.spacing.sm - THEME.fontSize.body / 2;
-const DESC_TOP = NAME_Y - THEME.fontSize.body / 2 - THEME.spacing.xs;
+const NAME_Y = SPRITE_Y - PART_BOX / 2 - 10 - THEME.fontSize.body / 2;
+const DESC_TOP = NAME_Y - THEME.fontSize.body / 2 - 6;
+const DESC_HEIGHT = CAPTION_LINE_HEIGHT * 2;
 const CELL_TEXT_WIDTH = CELL_WIDTH - THEME.spacing.xs * 2;
 const BUTTON_WIDTH = CELL_WIDTH;
 /** 底部按钮与关卡地图页保持同一基线（BOTTOM_Y = 62、高 60） */
@@ -98,17 +101,6 @@ interface CodexPage {
     readonly systemId: string;
     readonly node: Node;
     readonly cells: CodexCell[];
-}
-
-function maxPartSize(): number {
-    let max = 0;
-    for (const id of PART_IDS) {
-        const part: PartDef | undefined = PARTS[id];
-        if (part !== undefined && part.size > max) {
-            max = part.size;
-        }
-    }
-    return max;
 }
 
 function systemName(systemId: string): string {
@@ -144,7 +136,6 @@ export class CodexView implements View {
 
     private readonly router: ViewRouter;
     private readonly pages: CodexPage[] = [];
-    private readonly paths: string[] = [];
     private readonly emblem: Sprite;
     private readonly systemLabel: Label;
     private readonly descLabel: Label;
@@ -156,6 +147,9 @@ export class CodexView implements View {
     private back: ViewId = 'home';
     private pageIndex = 0;
     private tokenSeq = 0;
+    /** 当前页加载的贴图（切页 / 关闭时成对释放，避免 80 个零件全进显存） */
+    private ownedPaths: string[] = [];
+    private loadedPage: CodexPage | null = null;
     private readonly unlockedCounts = new Map<string, number>();
 
     constructor(parent: Node, router: ViewRouter) {
@@ -286,17 +280,17 @@ export class CodexView implements View {
         this.node.active = true;
         this.setPage(0);
         this.refresh();
-        this.preload();
     }
 
     hide(): void {
         this.tokenSeq += 1;
+        this.releasePage();
         this.node.active = false;
     }
 
     dispose(): void {
         this.tokenSeq += 1;
-        services().assets.release(this.paths);
+        this.releasePage();
         this.node.destroy();
     }
 
@@ -304,28 +298,21 @@ export class CodexView implements View {
         for (const systemId of SYSTEM_ORDER) {
             const pageNode = createFullScreen(`page_${systemId}`, root);
             const cells: CodexCell[] = [];
+            const partIds = SYSTEMS[systemId].parts;
+            const total = partIds.length;
 
-            let slot = 0;
-            for (const id of PART_IDS) {
+            for (let slot = 0; slot < total; slot++) {
+                const id = partIds[slot];
                 const part: PartDef | undefined = PARTS[id];
                 if (part === undefined) {
                     warn(`[CodexView] parts.ts 缺少零件记录：${id}`);
                     continue;
                 }
-                if (part.systemId !== systemId) {
-                    continue;
-                }
-                this.paths.push(partSpritePath(id), partMaskPath(id));
-                cells.push(
-                    this.createCell(
-                        pageNode,
-                        id,
-                        part,
-                        slot % COLUMNS,
-                        Math.floor(slot / COLUMNS),
-                    ),
-                );
-                slot += 1;
+                const row = Math.floor(slot / COLUMNS);
+                const rowStart = row * COLUMNS;
+                const rowCount = Math.min(COLUMNS, total - rowStart);
+                const column = slot - rowStart + (COLUMNS - rowCount) / 2;
+                cells.push(this.createCell(pageNode, id, part, column, row));
             }
 
             pageNode.active = false;
@@ -366,7 +353,8 @@ export class CodexView implements View {
         });
 
         const spriteNode = createNode('sprite', cell);
-        setSize(spriteNode, part.size, part.size);
+        const spriteSize = Math.round(part.size * PART_RENDER_SCALE);
+        setSize(spriteNode, spriteSize, spriteSize);
         setPos(spriteNode, 0, SPRITE_Y);
         const sprite = addSprite(spriteNode, null);
 
@@ -390,8 +378,9 @@ export class CodexView implements View {
             color: THEME.color.textSecondary,
             hAlign: HorizontalTextAlignment.CENTER,
             vAlign: VerticalTextAlignment.TOP,
-            overflow: Overflow.RESIZE_HEIGHT,
+            overflow: Overflow.CLAMP,
             width: CELL_TEXT_WIDTH,
+            height: DESC_HEIGHT,
             lineHeight: CAPTION_LINE_HEIGHT,
         });
 
@@ -416,24 +405,64 @@ export class CodexView implements View {
         this.unlockedLabel.string = `${STRINGS.codex_unlocked} ${this.unlockedCounts.get(page.systemId) ?? 0} / ${page.cells.length}`;
         this.prevButton.setEnabled(this.pageIndex > 0);
         this.nextButton.setEnabled(this.pageIndex < count - 1);
+        this.loadPage(page);
     }
 
-    private preload(): void {
+    /** 只加载当前页需要的贴图：已解锁要彩图，未解锁要剪影，10 张封顶 */
+    private loadPage(page: CodexPage): void {
+        if (this.loadedPage === page) {
+            return;
+        }
+        this.releasePage();
+        this.loadedPage = page;
+
+        const unlockedIds = services().save.get().codex;
+        const paths: string[] = [];
+        for (const cell of page.cells) {
+            const path = unlockedIds.indexOf(cell.id) !== -1
+                ? partSpritePath(cell.id)
+                : partMaskPath(cell.id);
+            if (paths.indexOf(path) === -1) {
+                paths.push(path);
+            }
+        }
+        this.ownedPaths = paths;
+
         this.tokenSeq += 1;
         const token = this.tokenSeq;
-        services().assets.preload(this.paths).then(
+        services().assets.preload(paths).then(
             () => {
                 if (token === this.tokenSeq) {
                     this.refresh();
+                } else if (this.loadedPage !== page) {
+                    // 已切页 / 关闭：本次加载当场归还
+                    services().assets.release(paths);
                 }
             },
             (err: unknown) => {
-                warn('[CodexView] 零件贴图未全部加载成功，改用已缓存资源渲染', err);
+                warn('[CodexView] 本页零件贴图未全部加载成功，改用已缓存资源渲染', err);
                 if (token === this.tokenSeq) {
                     this.refresh();
                 }
             },
         );
+    }
+
+    /** 释放当前页：先摘掉 SpriteFrame 引用，再归还资源 */
+    private releasePage(): void {
+        const page = this.loadedPage;
+        this.loadedPage = null;
+        if (page !== null) {
+            for (const cell of page.cells) {
+                cell.sprite.spriteFrame = null;
+                cell.glow.active = false;
+                cell.placeholder.active = true;
+            }
+        }
+        if (this.ownedPaths.length > 0) {
+            services().assets.release(this.ownedPaths);
+            this.ownedPaths = [];
+        }
     }
 
     /** 按存档与资源缓存刷新全部格子的贴图与文案 */

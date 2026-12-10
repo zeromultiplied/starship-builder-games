@@ -35,13 +35,12 @@ import {
 } from './UIKit';
 import { createFullScreen, formatClock, place, UI_ASSET, UI_SQUARE_INSET } from './ViewRouter';
 
-const POWERUP_ORDER: readonly PowerupId[] = ['hint', 'addTime', 'assist', 'skip'];
+const POWERUP_ORDER: readonly PowerupId[] = ['hint', 'addTime', 'assist'];
 
 const POWERUP_ICON: Record<PowerupId, string> = {
     hint: UI_ASSET.iconHint,
     addTime: UI_ASSET.iconAddTime,
     assist: UI_ASSET.iconAssist,
-    skip: UI_ASSET.iconSkip,
 };
 
 const ROW_Y = THEME.hud.y;
@@ -69,9 +68,8 @@ const COMBO_LABEL_PREFIX = '连击 ×';
 const COMBO_WIDTH = THEME.design.width;
 /** 连击文字行高 */
 const COMBO_HEIGHT = THEME.fontSize.heading + THEME.spacing.xs;
-/** 连击行落在装配板上沿与 HUD 下沿之间的空档中心 */
-const COMBO_Y =
-    (THEME.board.y + THEME.board.height / 2 + THEME.hud.y - THEME.hud.height / 2) / 2;
+/** 连击行落在装配板上沿与 HUD 下沿之间的空档，位置比威胁警示字更低 */
+const COMBO_Y = THEME.board.y + THEME.board.height / 2 + COMBO_HEIGHT / 2 + THEME.spacing.xs;
 /** 连击上涨时从放大状态弹回 1 倍 */
 const COMBO_POP_FROM = 1.7;
 const COMBO_POP_DURATION = 0.22;
@@ -171,7 +169,6 @@ export class GameHud {
             hint: this.createPowerupButton('hint'),
             addTime: this.createPowerupButton('addTime'),
             assist: this.createPowerupButton('assist'),
-            skip: this.createPowerupButton('skip'),
         };
     }
 
@@ -182,7 +179,7 @@ export class GameHud {
         this.refreshIcons();
     }
 
-    /** 按 LevelController 推送的快照刷新计时、紧迫色、连击、道具额度与复活次数 */
+    /** 按 LevelController 推送的快照刷新计时、紧迫色、连击、道具额度与修复进度 */
     apply(snapshot: LevelSnapshot): void {
         this.timer.string = formatClock(snapshot.remaining);
         this.timer.color = snapshot.urgent ? THEME.color.wrong : THEME.color.textPrimary;
@@ -191,7 +188,7 @@ export class GameHud {
         for (const id of POWERUP_ORDER) {
             this.powerups[id].count.string = String(Math.max(0, Math.floor(snapshot.powerups[id])));
         }
-        this.revive.string = `${STRINGS.powerup_revive} ×${Math.max(0, Math.floor(snapshot.reviveLeft))}`;
+        this.revive.string = `${STRINGS.level_progress} ${snapshot.placedCount}/${snapshot.partCount}`;
     }
 
     /** 提示道具的 HUD 反馈：提示图标脉冲一下（槽位与零件高亮由玩法层负责） */

@@ -5,8 +5,8 @@
  * 跨文件魔法数字一律集中在这里，不允许在玩法/界面代码里散落常量。
  */
 
-/** 道具 id */
-export type PowerupId = 'hint' | 'addTime' | 'assist' | 'skip';
+/** 道具 id（不提供跳关：必须装好本关零件才能进入下一关） */
+export type PowerupId = 'hint' | 'addTime' | 'assist';
 
 /** 全局数值 */
 export const TUNING: {
@@ -20,7 +20,7 @@ export const TUNING: {
   wrongShakeDuration: number;
 } = {
   // 新存档的初始道具额度
-  initialPowerups: { hint: 3, addTime: 2, assist: 1, skip: 0 },
+  initialPowerups: { hint: 3, addTime: 2, assist: 1 },
   // 加时道具每次增加的秒数
   addTimeSeconds: 20,
   // 复活后增加的秒数

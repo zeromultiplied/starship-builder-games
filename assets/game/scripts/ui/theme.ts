@@ -58,27 +58,9 @@ export const THEME = {
     },
 
     hud: { x: 320, y: 912, width: 640, height: 96 },
-    board: { x: 320, y: 520, width: 560, height: 460 },
-    tray: { x: 320, y: 130, width: 600, height: 200 },
+    board: { x: 320, y: 540, width: 560, height: 460 },
+    tray: { x: 320, y: 150, width: 600, height: 270 },
     dragLayer: { x: 320, y: 480, width: 640, height: 960 },
-
-    /**
-     * 关卡选择的飞船进度图：分区自上而下排列，topHalf / bottomHalf 是分区主体上沿 / 下沿的半宽，
-     * 逐段变化拼出船形（船首尖顶 → 逐段加宽 → 带侧翼的最宽处 → 收窄的尾部）。
-     * tip 是分区顶部的船首尖顶高度，fin 是侧翼向外伸出的宽度，0 表示没有。
-     */
-    shipMap: {
-        sections: [
-            { systemId: 'hull', height: 90, topHalf: 70, bottomHalf: 120, tip: 44, fin: 0 },
-            { systemId: 'cabin', height: 78, topHalf: 120, bottomHalf: 150, tip: 0, fin: 0 },
-            { systemId: 'bridge', height: 78, topHalf: 150, bottomHalf: 176, tip: 0, fin: 0 },
-            { systemId: 'nav', height: 78, topHalf: 176, bottomHalf: 192, tip: 0, fin: 0 },
-            { systemId: 'armor', height: 88, topHalf: 192, bottomHalf: 200, tip: 0, fin: 40 },
-            { systemId: 'life', height: 78, topHalf: 200, bottomHalf: 190, tip: 0, fin: 0 },
-            { systemId: 'fuel', height: 78, topHalf: 190, bottomHalf: 160, tip: 0, fin: 0 },
-            { systemId: 'engine', height: 86, topHalf: 160, bottomHalf: 128, tip: 0, fin: 0 },
-        ],
-    },
 
     // 3.8 的 Node 没有 zIndex，这里是 setSiblingIndex 用的层级顺序约定
     zIndex: {

@@ -24,12 +24,14 @@ import {
 } from 'cc';
 import { ViewId } from '../core/EventBus';
 import { STORY_CROP, levelArt } from '../config/art';
-import { LEVELS, LEVEL_ORDER, LevelDef } from '../config/levels';
+import { LevelDef } from '../config/levels';
 import { SYSTEMS, SystemDef } from '../config/ship';
 import { STRINGS } from '../config/strings';
+import { chapterForLevel, LEVEL_COUNT, LevelPlan, levelAt, levelById } from '../core/levelgen';
 import { services } from '../core/Services';
 import { spawnFx } from '../fx/Flipbook';
 import { TakeoffSequence } from '../fx/TakeoffSequence';
+import { ThreatLayer } from '../fx/ThreatLayer';
 import { LevelController, LevelEvents } from '../game/LevelController';
 import { THEME } from './theme';
 import {
@@ -108,9 +110,11 @@ export class GameView implements View {
     private readonly bgSprite: Sprite;
     private readonly hud: GameHud;
     private readonly takeoff: TakeoffSequence;
+    private readonly threat: ThreatLayer;
 
     private controller: LevelController | null = null;
     private level: LevelDef | null = null;
+    private plan: LevelPlan | null = null;
     private story: StoryView | null = null;
     private pause: PauseView | null = null;
     private settings: SettingsView | null = null;
@@ -118,13 +122,17 @@ export class GameView implements View {
     private epilogue: EpilogueView | null = null;
     private notice: Node | null = null;
     private toast: Node | null = null;
-    /** 本关自己加载的背景：离开时成对释放，避免 8 张背景一直占显存 */
+    /** 本关自己加载的背景：离开时成对释放，避免章节背景一直占显存 */
     private ownedBackground: string | null = null;
     /** 关卡会话号：切换关卡 / 离开时递增，用来丢弃过期的异步结果 */
     private session = 0;
 
     private readonly handleSnapshot = (payload: LevelEvents['snapshot']): void => {
         this.hud.apply(payload);
+        const level = this.level;
+        if (level !== null) {
+            this.threat.apply(payload.remaining, payload.timeLimit, payload.urgent, level.threat);
+        }
     };
 
     private readonly handleHint = (_payload: LevelEvents['hint']): void => {
@@ -133,11 +141,11 @@ export class GameView implements View {
 
     /** 零件落位：正确给青色星尘，错误给红色烟团，位置取槽位在装配板上的坐标 */
     private readonly handlePartPlaced = (payload: LevelEvents['part-placed']): void => {
-        const level = this.level;
-        if (level === null) {
+        const plan = this.plan;
+        if (plan === null) {
             return;
         }
-        const slot = SYSTEMS[level.systemId]?.slots.find((item) => item.id === payload.slotId);
+        const slot = plan.slots.find((item) => item.id === payload.slotId);
         if (slot === undefined) {
             return;
         }
@@ -164,7 +172,7 @@ export class GameView implements View {
             }
         };
 
-        if (level.index === LEVELS.length - 1) {
+        if (level.index === LEVEL_COUNT - 1) {
             // 最后一关：完整起飞演出 → 结语界面 → 结算
             this.takeoff.playFull(() => {
                 if (token === this.session) {
@@ -184,7 +192,9 @@ export class GameView implements View {
         }
         this.closeResult();
 
-        const nextId = LEVEL_ORDER[level.index + 1];
+        const nextIndex = level.index + 1;
+        const hasNext = nextIndex < LEVEL_COUNT;
+        const nextPlan = hasNext ? levelAt(nextIndex) : null;
         const codexParams: CodexParams = { back: 'levelSelect' };
         this.result = new ResultView(this.node, {
             mode: 'win',
@@ -192,12 +202,11 @@ export class GameView implements View {
             remaining: payload.remaining,
             maxCombo: payload.maxCombo,
             newParts: payload.newParts,
-            hasNext: nextId !== undefined,
-            skipped: payload.skipped,
+            hasNext,
             onNext: () => {
                 this.closeResult();
-                if (nextId !== undefined) {
-                    this.beginLevel(nextId);
+                if (nextPlan !== null) {
+                    this.beginLevel(nextPlan.def.id);
                 }
             },
             onReplay: () => {
@@ -217,19 +226,20 @@ export class GameView implements View {
 
     private readonly handleFailed = (payload: LevelEvents['failed']): void => {
         this.closeResult();
-        // 复活 / 跳过都要走广告：面板先留着，等 revived / won 事件到了再关
+        // 复活要等广告结果：面板先留着，等 revived / 重试事件到了再关
         this.result = new ResultView(this.node, {
             mode: 'fail',
             canRevive: payload.canRevive,
             onRevive: () => {
                 this.controller?.revive();
             },
-            onSkip: () => {
-                this.controller?.skip();
-            },
             onRetry: () => {
                 this.closeResult();
                 this.restartLevel();
+            },
+            onBack: () => {
+                this.closeResult();
+                this.router.show('levelSelect');
             },
         });
     };
@@ -258,6 +268,9 @@ export class GameView implements View {
         // 关卡背景：进入某关时按需加载，离开时释放
         const bgNode = createFullScreen('bgLevel', root);
         this.bgSprite = addSprite(bgNode, null);
+
+        // 外星生物逼近层：在背景之上、装配板之下
+        this.threat = new ThreatLayer(root);
 
         const board = createNode('board', root);
         setSize(board, THEME.board.width, THEME.board.height);
@@ -308,29 +321,32 @@ export class GameView implements View {
         this.node.destroy();
     }
 
-    /** 开始一关：清理上一关 → 加载本关背景 → 建控制器 → 弹故事 → 关闭故事后才 start */
+    /** 开始一关：清理上一关 → 加载本章背景 → 建控制器 → 章节首关弹故事，其余直接开始 */
     private beginLevel(levelId: string): void {
         this.teardown();
 
-        const level = LEVELS.find((item) => item.id === levelId);
-        if (level === undefined) {
+        const plan = levelById(levelId);
+        if (plan === null) {
             warn(`[GameView] 未知关卡：${levelId}`);
             this.router.show('levelSelect');
             return;
         }
 
+        const level = plan.def;
         this.level = level;
+        this.plan = plan;
         const token = this.session;
         void this.loadBackground(level).then(() => {
             if (token !== this.session || this.level !== level) {
                 return;
             }
-            this.openLevel(level);
+            this.openLevel(plan);
         });
     }
 
     /** 背景就绪后再建控制器与剧情，剧情插画可以直接从这张背景上裁 */
-    private openLevel(level: LevelDef): void {
+    private openLevel(plan: LevelPlan): void {
+        const level = plan.def;
         this.boardSprite.spriteFrame = services().assets.getSpriteFrame(UI_ASSET.bgBoard);
 
         const controller = new LevelController(this.board, this.tray, this.dragLayer);
@@ -338,24 +354,33 @@ export class GameView implements View {
         this.subscribe(controller);
         this.hud.bind(controller);
 
-        const art = levelArt(level.systemId);
-        const illustration = services().assets.cropFrame(art.bg, STORY_CROP);
-        this.story = new StoryView(
-            this.node,
-            level.systemId,
-            systemName(level.systemId),
-            level.story,
-            () => {
-                this.story = null;
-                this.startLevel();
-            },
-            illustration,
-        );
+        if (level.isChapterStart || level.isBoss) {
+            const chapter = chapterForLevel(level.index);
+            const art = levelArt(chapter.regionSystemId);
+            const illustration = services().assets.cropFrame(art.bg, STORY_CROP);
+            this.story = new StoryView(
+                this.node,
+                level.systemId,
+                `${chapter.name} · ${systemName(level.systemId)}`,
+                level.story,
+                () => {
+                    this.story = null;
+                    this.startLevel();
+                },
+                illustration,
+            );
+            return;
+        }
+
+        // 普通关不打断操作：顶部飘一条本关目标，随后直接开计时
+        this.startLevel();
+        this.showObjective(level);
     }
 
-    /** 加载本关背景：已缓存就直接用，未缓存则加载并记账，离开关卡时释放 */
+    /** 加载本章背景：已缓存就直接用，未缓存则加载并记账，离开关卡时释放 */
     private loadBackground(level: LevelDef): Promise<void> {
-        const path = levelArt(level.systemId).bg;
+        const chapter = chapterForLevel(level.index);
+        const path = levelArt(chapter.regionSystemId).bg;
         const cached = services().assets.getSpriteFrame(path);
         if (cached !== null) {
             this.bgSprite.spriteFrame = cached;
@@ -367,6 +392,9 @@ export class GameView implements View {
             () => {
                 if (token === this.session) {
                     this.bgSprite.spriteFrame = services().assets.getSpriteFrame(path);
+                } else {
+                    // 关卡已经切走：本次加载当场归还，避免章节背景常驻
+                    services().assets.release([path]);
                 }
             },
             (err: unknown) => {
@@ -494,6 +522,7 @@ export class GameView implements View {
     private teardown(): void {
         this.session += 1;
         this.takeoff.reset();
+        this.threat.reset();
 
         const controller = this.controller;
         if (controller !== null) {
@@ -503,6 +532,7 @@ export class GameView implements View {
         }
         this.hud.bind(null);
         this.level = null;
+        this.plan = null;
 
         // 背景归本关所有：先摘掉引用再释放，避免贴图被销毁后 sprite 还指过去
         const ownedBackground = this.ownedBackground;
@@ -519,6 +549,7 @@ export class GameView implements View {
     /** 重玩本关：先把演出移走 / 淡出的装配内容复位，再让控制器重建关卡 */
     private restartLevel(): void {
         this.takeoff.reset();
+        this.threat.reset();
         this.controller?.retry();
     }
 
@@ -558,8 +589,13 @@ export class GameView implements View {
         this.closeToast();
     }
 
+    /** 本关目标：顶部短提示，不打断拖拽 */
+    private showObjective(level: LevelDef): void {
+        this.showToast(`${level.title} · ${level.partIds.length} 个零件`, 2.4);
+    }
+
     /** 短提示：挂在 dragLayer（位于整个 uiRoot 之上），因此压在所有弹窗上面；到时自动消失 */
-    private showToast(text: string): void {
+    private showToast(text: string, duration: number = TOAST_DURATION): void {
         this.closeToast();
 
         const node = createArtPanel(
@@ -583,7 +619,7 @@ export class GameView implements View {
 
         this.toast = node;
         tween(node)
-            .delay(TOAST_DURATION)
+            .delay(duration)
             .call(() => {
                 this.closeToast();
             })

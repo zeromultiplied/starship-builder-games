@@ -12,7 +12,7 @@ export const STRINGS: Record<string, string> = {
   title_home: '星际修船匠',
   home_subtitle: '深空打捞 · 第七修船站',
   home_footer: '一艘船，八段航程',
-  title_level_select: '选择关卡',
+  title_level_select: '修复航线',
   title_codex: '零件图鉴',
   title_pause: '暂停',
   title_settings: '设置',
@@ -42,7 +42,6 @@ export const STRINGS: Record<string, string> = {
   result_stars: '星级',
   result_new_parts: '本关新解锁零件',
   result_no_new_parts: '本关没有新解锁零件',
-  result_skipped: '已跳过本关',
   btn_next_level: '下一关',
   btn_replay: '重玩',
   btn_back: '返回',
@@ -54,13 +53,11 @@ export const STRINGS: Record<string, string> = {
   fail_revive_used: '本关复活次数已用完',
   btn_revive: '复活',
   btn_retry: '重试',
-  btn_skip_level: '跳过本关',
 
   // ---- 道具 ----
   powerup_hint: '提示',
   powerup_add_time: '加时',
   powerup_assist: '协助安装',
-  powerup_skip: '跳过',
   powerup_revive: '复活',
   powerup_empty: '额度已用完，看广告可补充',
 
@@ -106,5 +103,6 @@ export const STRINGS: Record<string, string> = {
   // ---- 起飞演出与结语 ----
   takeoff_ready: '准备起飞',
   takeoff_ignition: '点火',
-  story_epilogue: '引擎轰鸣，飞船离开地面。无论前方是什么，我们已经在路上。',
+  story_epilogue:
+    '星门在身后合拢，棘原星缩成一颗橙色的光点。阿岚把修好的最后一块船板塞进背包——那是她在这里活过的证据。无线电里终于传来回答：欢迎回家，归雁号。',
 };

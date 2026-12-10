@@ -4,28 +4,30 @@
  * 玩法层的中枢：只管 board / tray / dragLayer 内的节点与关卡状态，
  * 不做任何弹窗与界面跳转（那是 GameView 的事）。
  *
- * 节奏：本关 6 个零件一次性全部投到托盘并打乱顺序，槽位不显示剪影，
- * 玩家只靠槽位框的大小判断该放哪个零件；放错扣时并清零连击，
+ * 关卡内容来自 core/levelgen.ts 生成的 LevelPlan：零件组合、数量、槽位、
+ * 限时、容差、扣时都是每关的数据，本文件只负责把状态搬进搬出。
+ * 本关全部零件一次性投到托盘，按关卡种子洗牌并散乱摆放；槽位不显示剪影，
+ * 玩家靠槽位框的大小判断该放哪个零件；放错扣时并清零连击，
  * 连续放对累计连击，每满 COMBO_BONUS_STEP 次奖励时间。
- * 这些公式本身在 core/rules.ts（纯函数，带单测），本文件只负责搬状态与播反馈。
  *
  * 计时由 board 下一个内部 ticker 组件节点驱动（LevelController 是普通类，不能是 Component）。
  * 对外事件走自建 EventTarget，on / off 成对解绑。
  */
 
 import { _decorator, Component, EventTarget, isValid, Node, UITransform, Vec3 } from 'cc';
-import { LevelDef, LEVELS } from '../config/levels';
+import { LevelDef } from '../config/levels';
 import { PARTS, partMaskPath, partSpritePath } from '../config/parts';
-import { SystemDef, SYSTEMS } from '../config/ship';
 import { PowerupId, TUNING } from '../config/tuning';
 import { bus } from '../core/EventBus';
+import { LevelPlan, levelById } from '../core/levelgen';
 import {
     applyWrongPenalty,
     comboTimeReward,
+    mulberry32,
     nextCombo,
     shuffle,
     starsFor,
-    trayLayout,
+    trayLayout2D,
 } from '../core/rules';
 import { services } from '../core/Services';
 import { THEME } from '../ui/theme';
@@ -38,8 +40,6 @@ import { SlotNode } from './SlotNode';
 
 const { ccclass } = _decorator;
 
-/** 放错一次扣减的秒数 */
-export const WRONG_PENALTY_SECONDS = 2;
 /** 每累计该数量的连击奖励一次时间 */
 export const COMBO_BONUS_STEP = 3;
 /** 每次连击奖励增加的秒数 */
@@ -57,6 +57,9 @@ export interface LevelSnapshot {
     maxCombo: number;
     powerups: Record<PowerupId, number>;
     reviveLeft: number;
+    /** 本关零件总数 / 已锁定数：HUD 与提示共用 */
+    partCount: number;
+    placedCount: number;
 }
 
 export interface LevelEvents {
@@ -71,7 +74,6 @@ export interface LevelEvents {
         remaining: number;
         maxCombo: number;
         newParts: string[];
-        skipped: boolean;
     };
     'failed': { levelId: string; canRevive: boolean };
     'revived': { remaining: number };
@@ -99,15 +101,9 @@ interface HintTarget {
     slotId: string;
 }
 
-/** 本关涉及的全部零件 id：工序只是一层配置外壳，实际一次性全部给到玩家 */
+/** 本关涉及的全部零件 id（LevelPlan 已经一次性给全，不再有工序外壳） */
 function levelPartIds(level: LevelDef): string[] {
-    const ids: string[] = [];
-    for (const step of level.steps) {
-        for (const partId of step.partIds) {
-            ids.push(partId);
-        }
-    }
-    return ids;
+    return level.partIds;
 }
 
 /** 驱动关卡计时的内部组件：把引擎的 update(dt) 转给 LevelController */
@@ -133,6 +129,7 @@ export class LevelController implements DragHost, PowerupHost {
     private readonly powerups: PowerupService;
 
     private level: LevelDef | null = null;
+    private plan: LevelPlan | null = null;
     private slots: SlotNode[] = [];
     private parts: PartItem[] = [];
     private trayPositions: Vec3[] = [];
@@ -174,18 +171,15 @@ export class LevelController implements DragHost, PowerupHost {
     }
 
     /** 预加载本关资源后开始计时；预加载失败时 reject，由调用方负责提示 */
-    async start(levelId: string): Promise<void> {
+    async start(levelIdValue: string): Promise<void> {
         if (this.disposed) {
             return;
         }
-        const level = LEVELS.find((item) => item.id === levelId);
-        if (level === undefined) {
-            throw new Error(`[LevelController] 未知关卡 id：${levelId}`);
+        const plan = levelById(levelIdValue);
+        if (plan === null) {
+            throw new Error(`[LevelController] 未知关卡 id：${levelIdValue}`);
         }
-        const system = SYSTEMS[level.systemId];
-        if (system === undefined) {
-            throw new Error(`[LevelController] 未知系统 id：${level.systemId}`);
-        }
+        const level = plan.def;
 
         this.sessionTokenValue += 1;
         const token = this.sessionTokenValue;
@@ -193,6 +187,7 @@ export class LevelController implements DragHost, PowerupHost {
         this.clearNodes();
         this.releaseAssets();
         this.level = level;
+        this.plan = plan;
         this.phase = 'loading';
 
         const paths = this.collectPaths(level);
@@ -221,7 +216,7 @@ export class LevelController implements DragHost, PowerupHost {
         }
 
         this.loadedPaths = paths;
-        this.beginLevel(level, system);
+        this.beginLevel(plan);
     }
 
     pause(): void {
@@ -272,28 +267,19 @@ export class LevelController implements DragHost, PowerupHost {
         });
     }
 
-    /** 重新开始本关：重置槽位、托盘、步骤、计时、复活次数 */
+    /** 重新开始本关：重置槽位、托盘、计时、复活次数（零件组合保持不变） */
     retry(): void {
         if (this.disposed) {
             return;
         }
-        const level = this.level;
-        if (level === null || this.phase === 'idle' || this.phase === 'loading') {
-            return;
-        }
-        const system = SYSTEMS[level.systemId];
-        if (system === undefined) {
+        const plan = this.plan;
+        if (plan === null || this.phase === 'idle' || this.phase === 'loading') {
             return;
         }
         this.sessionTokenValue += 1;
         this.drag.cancel();
         this.clearNodes();
-        this.beginLevel(level, system);
-    }
-
-    /** 跳过本关：有额度直接消耗，否则走广告；直接完成 */
-    skip(): void {
-        this.powerups.use('skip');
+        this.beginLevel(plan);
     }
 
     getSnapshot(): LevelSnapshot {
@@ -308,6 +294,8 @@ export class LevelController implements DragHost, PowerupHost {
             maxCombo: this.maxCombo,
             powerups: { ...services().save.get().powerups },
             reviveLeft: this.reviveLeft,
+            partCount: this.slots.length,
+            placedCount: this.lockedCount(),
         };
     }
 
@@ -448,10 +436,6 @@ export class LevelController implements DragHost, PowerupHost {
         if (this.disposed || this.level === null) {
             return false;
         }
-        if (id === 'skip') {
-            // 失败面板也要能跳过本关
-            return this.phase === 'running' || this.phase === 'failed';
-        }
         if (this.phase !== 'running') {
             return false;
         }
@@ -473,11 +457,7 @@ export class LevelController implements DragHost, PowerupHost {
             this.doAddTime();
             return;
         }
-        if (id === 'assist') {
-            this.doAssist();
-            return;
-        }
-        this.doSkip();
+        this.doAssist();
     }
 
     onPowerupChanged(): void {
@@ -523,6 +503,10 @@ export class LevelController implements DragHost, PowerupHost {
         if (after === before && !urgentChanged) {
             return;
         }
+        if (urgent && urgentChanged) {
+            // 进入紧迫状态时播一次低频咆哮；滴答音效仍然每秒一次
+            services().audio.playSfx('threat');
+        }
         if (urgent && after !== before) {
             // 紧迫状态下每秒一次滴答
             services().audio.playSfx('tick');
@@ -559,19 +543,19 @@ export class LevelController implements DragHost, PowerupHost {
             }
         };
         const wantMask = level.showMask && level.maskOpacity > 0;
-        for (const step of level.steps) {
-            for (const partId of step.partIds) {
-                push(partSpritePath(partId));
-                if (wantMask) {
-                    push(partMaskPath(partId));
-                }
+        for (const partId of level.partIds) {
+            push(partSpritePath(partId));
+            if (wantMask) {
+                push(partMaskPath(partId));
             }
         }
         return paths;
     }
 
-    private beginLevel(level: LevelDef, system: SystemDef): void {
+    private beginLevel(plan: LevelPlan): void {
+        const level = plan.def;
         this.level = level;
+        this.plan = plan;
         this.remaining = level.timeLimit;
         this.urgent = false;
         this.reviveLeft = level.reviveLimit;
@@ -579,7 +563,7 @@ export class LevelController implements DragHost, PowerupHost {
         this.maxCombo = 0;
         this.newParts = [];
 
-        this.slots = system.slots.map(
+        this.slots = plan.slots.map(
             (def) => new SlotNode(this.board, def, level.showMask, level.maskOpacity),
         );
         this.buildTrayPositions(level);
@@ -588,20 +572,25 @@ export class LevelController implements DragHost, PowerupHost {
         this.emitSnapshot();
     }
 
-    /** 托盘空位：容量 = 本关零件数，横向均分且保证最宽的零件也不出托盘 */
+    /** 托盘空位：按关卡散乱程度排成 1~2 行，并带确定性抖动 */
     private buildTrayPositions(level: LevelDef): void {
-        const partIds = levelPartIds(level);
         let maxSize = 0;
-        for (const partId of partIds) {
+        for (const partId of level.partIds) {
             const def = PARTS[partId];
             if (def !== undefined) {
                 maxSize = Math.max(maxSize, def.size);
             }
         }
-        // 均分宽度要扣掉最宽零件的半宽之和，否则两端的零件会溢出托盘
-        const maxGap = maxSize + THEME.spacing.md;
-        const layout = trayLayout(partIds.length, this.trayWidth(), maxSize, maxGap);
-        this.trayPositions = layout.xs.map((x) => new Vec3(x, 0, 0));
+        const rand = mulberry32(0xa5a5a5a5 ^ Math.imul(level.index + 1, 2246822519));
+        const slots = trayLayout2D(
+            level.partIds.length,
+            this.trayWidth(),
+            this.trayHeight(),
+            maxSize,
+            level.scatter,
+            rand,
+        );
+        this.trayPositions = slots.map((slot) => new Vec3(slot.x, slot.y, 0));
     }
 
     private trayWidth(): number {
@@ -612,9 +601,18 @@ export class LevelController implements DragHost, PowerupHost {
         return THEME.tray.width;
     }
 
-    /** 一次性把本关全部零件扔进托盘，并打乱顺序（顺序即提示，不能留） */
+    private trayHeight(): number {
+        const transform = this.tray.getComponent(UITransform);
+        if (transform !== null && transform.height > 0) {
+            return transform.height;
+        }
+        return THEME.tray.height;
+    }
+
+    /** 一次性把本关全部零件扔进托盘，并按关卡种子打乱顺序（顺序即提示，不能留） */
     private spawnParts(level: LevelDef): void {
-        shuffle(levelPartIds(level), Math.random).forEach((partId, i) => {
+        const rand = mulberry32(0x51ed270b ^ Math.imul(level.index + 1, 3266489917));
+        shuffle(level.partIds, rand).forEach((partId, i) => {
             const part = new PartItem(partId, i);
             const position = this.resolveTrayPosition(part);
             this.tray.addChild(part.node);
@@ -665,12 +663,12 @@ export class LevelController implements DragHost, PowerupHost {
         this.combo = 0;
     }
 
-    /** 放错的代价：扣时间，扣光直接判失败 */
+    /** 放错的代价：按本关配置扣时间，扣光直接判失败 */
     private penalizeWrong(): void {
-        if (this.phase !== 'running') {
+        if (this.phase !== 'running' || this.level === null) {
             return;
         }
-        this.remaining = applyWrongPenalty(this.remaining, WRONG_PENALTY_SECONDS);
+        this.remaining = applyWrongPenalty(this.remaining, this.level.wrongPenalty);
         if (this.remaining <= 0) {
             this.fail();
             return;
@@ -688,7 +686,7 @@ export class LevelController implements DragHost, PowerupHost {
                 return;
             }
         }
-        this.win(this.computeStars(), false);
+        this.win(this.computeStars());
     }
 
     private computeStars(): number {
@@ -699,7 +697,18 @@ export class LevelController implements DragHost, PowerupHost {
         return starsFor(this.wholeSeconds(), level.star3, level.star2);
     }
 
-    private win(stars: number, skipped: boolean): void {
+    /** 已锁定的槽位数量（HUD 的「已装 x/y」） */
+    private lockedCount(): number {
+        let count = 0;
+        for (const slot of this.slots) {
+            if (slot.isLocked()) {
+                count += 1;
+            }
+        }
+        return count;
+    }
+
+    private win(stars: number): void {
         const level = this.level;
         if (level === null || this.phase === 'idle' || this.phase === 'loading' || this.phase === 'won') {
             return;
@@ -727,7 +736,6 @@ export class LevelController implements DragHost, PowerupHost {
             remaining,
             maxCombo: this.maxCombo,
             newParts,
-            skipped,
         });
         for (const partId of newParts) {
             bus.emit('codex:unlocked', { partId });
@@ -791,12 +799,7 @@ export class LevelController implements DragHost, PowerupHost {
         this.onLocked(part, slot, fromSlotId);
     }
 
-    private doSkip(): void {
-        // 直接判定完成，记 1 星；未安装的零件本来就没进图鉴
-        this.win(1, true);
-    }
-
-    /** 选一个未完成的零件（覆盖本关全部 6 个，不再按工序分批） */
+    /** 选一个未完成的零件（覆盖本关全部零件，不按工序分批） */
     private pickHintTarget(): HintTarget | null {
         const level = this.level;
         if (level === null || this.phase !== 'running') {

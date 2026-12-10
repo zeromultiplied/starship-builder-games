@@ -1,11 +1,11 @@
 /**
  * 关卡选择（scripts/ui/LevelSelectView.ts）
  *
- * 飞船修复进度图：画面中央是一艘竖向飞船轮廓，由 8 个系统分区自上而下拼成，
- * 分区几何取 THEME.shipMap.sections（船首尖顶 → 逐段加宽 → 侧翼 → 收窄的尾部）。
+ * 240 关按章节分页：每章 24 关，4 列 × 6 行网格。
+ * 章节卡显示当前章节名、副标题与星级；左右箭头翻章，格子直接进关。
  *
- * 视觉分层：星图底图 → 甲板阴影 → 分区金属板（高光 / 内嵌线 / 铆钉）→ 系统徽章 + 名称 + 星级。
- * 可玩分区额外叠一圈呼吸描边，未解锁分区压暗并加锁。
+ * 网格是动态重建的（每章只建 24 个格子），不会为 240 关常驻 240 个节点。
+ * 解锁规则：全局序号 <= save.unlockedIndex 才可点；未通关的格子显示锁。
  */
 
 import {
@@ -16,21 +16,19 @@ import {
     Label,
     Node,
     Sprite,
-    UIOpacity,
     VerticalTextAlignment,
-    tween,
-    warn,
 } from 'cc';
 import { ViewId } from '../core/EventBus';
-import { LEVELS, LevelDef } from '../config/levels';
-import { SYSTEMS, SystemDef } from '../config/ship';
+import { CHAPTERS, LEVELS_PER_CHAPTER } from '../config/levels';
 import { STRINGS } from '../config/strings';
+import { chapterForLevel, LEVEL_COUNT, levelAt } from '../core/levelgen';
 import { services } from '../core/Services';
 import { THEME } from './theme';
 import { addButton, addLabel, addSprite, createNode, setPos, setSize } from './UIKit';
 import type { CodexParams } from './CodexView';
 import type { GameParams } from './GameView';
 import {
+    createArtPanel,
     createFullScreen,
     place,
     systemEmblem,
@@ -42,126 +40,59 @@ import {
 } from './ViewRouter';
 
 const CENTER_X = THEME.design.width / 2;
-const TITLE_Y = THEME.design.height - THEME.spacing.xl;
-const TITLE_HEIGHT = THEME.fontSize.title + THEME.spacing.sm;
-const SUMMARY_Y = TITLE_Y - 34;
-const BOTTOM_Y = 62;
+const TITLE_Y = 912;
+const TITLE_HEIGHT = THEME.fontSize.title + 10;
+const SUMMARY_Y = 866;
+
+const CHAPTER_Y = 776;
+const CHAPTER_WIDTH = 600;
+const CHAPTER_HEIGHT = 96;
+const ARROW_SIZE = 56;
+
+const GRID_TOP = 720;
+const GRID_COLUMNS = 4;
+const GRID_ROWS = 6;
+const GRID_GAP = 8;
+const GRID_WIDTH = 600;
+const CELL_WIDTH = (GRID_WIDTH - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
+const CELL_HEIGHT = 86;
+
+const BOTTOM_Y = 64;
 const BOTTOM_WIDTH = 186;
 const BOTTOM_HEIGHT = 60;
 
-/** 进度图可用的纵向范围：概览行下沿 → 底部按钮上沿 */
-const MAP_TOP = SUMMARY_Y - 24;
-const MAP_BOTTOM = BOTTOM_Y + BOTTOM_HEIGHT / 2 + 10;
-const MAP_HEIGHT = MAP_TOP - MAP_BOTTOM;
+const STAR_SIZE = 16;
+const STAR_STEP = 19;
+const EMBLEM_SIZE = 24;
 
-const SECTION_GAP = 10;
-const STAR_COUNT = 3;
-const STAR_SIZE = 20;
-const STAR_STEP = 23;
-const LOCK_SIZE = 26;
-const NAME_HEIGHT = THEME.fontSize.caption + THEME.spacing.xs;
-/** 徽章、名称、星级的纵向位置（相对分区主体中心） */
-const NAME_OFFSET_Y = THEME.spacing.md / 2;
-const BADGE_OFFSET_Y = -THEME.spacing.md;
-/** 侧翼根部落在分区右边缘上的位置（0 = 上沿，1 = 下沿） */
-const FIN_ROOT_RATIO = 0.35;
-/** 分区名称区左侧留给徽章的空间 */
-const EMBLEM_SIZE = 30;
-const EMBLEM_LEFT_PAD = 24;
+type CellState = 'cleared' | 'playable' | 'locked';
 
-type SectionState = 'cleared' | 'playable' | 'locked';
-
-interface SectionShape {
-    readonly systemId: string;
-    readonly height: number;
-    readonly topHalf: number;
-    readonly bottomHalf: number;
-    readonly tip: number;
-    readonly fin: number;
-}
-
-interface ShipSection {
-    readonly shape: SectionShape;
-    readonly level: LevelDef;
+interface Cell {
     readonly node: Node;
     readonly graphics: Graphics;
-    readonly pulse: Node;
-    readonly pulseGraphics: Graphics;
+    readonly number: Label;
+    readonly globalIndex: Label;
     readonly emblem: Sprite;
-    readonly name: Label;
-    readonly indexLabel: Label;
-    readonly starsGroup: Node;
     readonly stars: Sprite[];
-    readonly lock: Node;
-    readonly lockSprite: Sprite;
     readonly button: Button;
-}
-
-const SECTION_SHAPES: readonly SectionShape[] = THEME.shipMap.sections;
-
-function systemName(systemId: string): string {
-    const system: SystemDef | undefined = SYSTEMS[systemId];
-    return system === undefined ? systemId : system.name;
-}
-
-function levelOf(systemId: string): LevelDef | undefined {
-    return LEVELS.find((item) => item.systemId === systemId);
-}
-
-/** 分区节点高度 = 主体高度 + 船首尖顶高度 */
-function sectionHeight(shape: SectionShape): number {
-    return shape.height + shape.tip;
-}
-
-/** 分区节点宽度 = 主体最大宽度 + 两侧侧翼 */
-function sectionWidth(shape: SectionShape): number {
-    return Math.max(shape.topHalf, shape.bottomHalf) * 2 + shape.fin * 2;
-}
-
-/** 给多边形路径描一遍，供分区主体 / 侧翼复用 */
-function traceBody(graphics: Graphics, shape: SectionShape, inset: number): void {
-    const { height, topHalf, bottomHalf, tip, fin } = shape;
-    const total = height + tip;
-    const bottom = -total / 2 + inset;
-    const top = bottom + height - inset * 2;
-    const halfTop = Math.max(8, topHalf - inset);
-    const halfBottom = Math.max(8, bottomHalf - inset);
-
-    graphics.moveTo(-halfTop, top);
-    graphics.lineTo(halfTop, top);
-    graphics.lineTo(halfBottom, bottom);
-    graphics.lineTo(-halfBottom, bottom);
-    graphics.close();
-
-    if (tip > 0) {
-        graphics.moveTo(-halfTop, top);
-        graphics.lineTo(0, total / 2 - inset);
-        graphics.lineTo(halfTop, top);
-        graphics.close();
-    }
-
-    if (fin > 0) {
-        const rootX = halfTop + (halfBottom - halfTop) * FIN_ROOT_RATIO;
-        const rootY = top + (bottom - top) * FIN_ROOT_RATIO;
-        graphics.moveTo(rootX, rootY);
-        graphics.lineTo(halfBottom + fin - inset, bottom);
-        graphics.lineTo(halfBottom, bottom);
-        graphics.close();
-        graphics.moveTo(-rootX, rootY);
-        graphics.lineTo(-halfBottom - fin + inset, bottom);
-        graphics.lineTo(-halfBottom, bottom);
-        graphics.close();
-    }
 }
 
 export class LevelSelectView implements View {
     readonly id: ViewId = 'levelSelect';
     readonly node: Node;
 
-    private readonly sections: ShipSection[] = [];
-    private readonly summaryLabel: Label;
+    private readonly router: ViewRouter;
+    private readonly summary: Label;
+    private readonly chapterTitle: Label;
+    private readonly chapterTagline: Label;
+    private readonly chapterStars: Label;
+    private readonly grid: Node;
+    private readonly cells: Cell[] = [];
+
+    private chapterIndex = 0;
 
     constructor(parent: Node, router: ViewRouter) {
+        this.router = router;
         const root = createFullScreen('LevelSelectView', parent);
         this.node = root;
 
@@ -181,30 +112,72 @@ export class LevelSelectView implements View {
         place(title, CENTER_X, TITLE_Y);
 
         const summary = createNode('summary', root);
-        this.summaryLabel = addLabel(summary, '', {
+        this.summary = addLabel(summary, '', {
             fontSize: THEME.fontSize.tiny,
             color: THEME.color.textSecondary,
             hAlign: HorizontalTextAlignment.CENTER,
             vAlign: VerticalTextAlignment.CENTER,
             width: THEME.design.width,
-            height: THEME.fontSize.tiny + THEME.spacing.sm,
+            height: THEME.fontSize.tiny + 8,
         });
         place(summary, CENTER_X, SUMMARY_Y);
 
-        this.buildShip(root, router);
+        // 章节卡
+        const chapter = createArtPanel('chapter', root, CHAPTER_WIDTH, CHAPTER_HEIGHT);
+        place(chapter, CENTER_X, CHAPTER_Y);
 
+        const prev = this.createArrow(chapter, -1);
+        const next = this.createArrow(chapter, 1);
+        prev.setPosition(-CHAPTER_WIDTH / 2 + ARROW_SIZE / 2 + 8, 0);
+        next.setPosition(CHAPTER_WIDTH / 2 - ARROW_SIZE / 2 - 8, 0);
+
+        const titleNode = createNode('chapterTitle', chapter);
+        this.chapterTitle = addLabel(titleNode, '', {
+            fontSize: THEME.fontSize.heading,
+            color: THEME.color.accent,
+            bold: true,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: CHAPTER_WIDTH - 150,
+            height: THEME.fontSize.heading + 6,
+        });
+        titleNode.setPosition(0, 24);
+
+        const taglineNode = createNode('chapterTagline', chapter);
+        this.chapterTagline = addLabel(taglineNode, '', {
+            fontSize: THEME.fontSize.tiny,
+            color: THEME.color.textSecondary,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: CHAPTER_WIDTH - 150,
+            height: THEME.fontSize.tiny + 6,
+        });
+        taglineNode.setPosition(0, -2);
+
+        const starsNode = createNode('chapterStars', chapter);
+        this.chapterStars = addLabel(starsNode, '', {
+            fontSize: THEME.fontSize.tiny,
+            color: THEME.color.textDim,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: CHAPTER_WIDTH - 150,
+            height: THEME.fontSize.tiny + 6,
+        });
+        starsNode.setPosition(0, -28);
+
+        // 关卡网格
+        const grid = createNode('grid', root);
+        setSize(grid, GRID_WIDTH, GRID_TOP - (BOTTOM_Y + BOTTOM_HEIGHT / 2 + 10));
+        this.grid = grid;
+
+        // 底部
         const backButton = new TextButton(
             root,
             STRINGS.btn_back,
             () => {
                 router.show('home');
             },
-            {
-                width: BOTTOM_WIDTH,
-                height: BOTTOM_HEIGHT,
-                variant: 'secondary',
-                textColor: THEME.color.textPrimary,
-            },
+            { width: BOTTOM_WIDTH, height: BOTTOM_HEIGHT, variant: 'secondary', textColor: THEME.color.textPrimary },
         );
         backButton.place(CENTER_X - BOTTOM_WIDTH / 2 - 8, BOTTOM_Y);
 
@@ -215,12 +188,7 @@ export class LevelSelectView implements View {
             () => {
                 router.show('codex', codexParams);
             },
-            {
-                width: BOTTOM_WIDTH,
-                height: BOTTOM_HEIGHT,
-                variant: 'secondary',
-                textColor: THEME.color.textPrimary,
-            },
+            { width: BOTTOM_WIDTH, height: BOTTOM_HEIGHT, variant: 'secondary', textColor: THEME.color.textPrimary },
         );
         codexButton.place(CENTER_X + BOTTOM_WIDTH / 2 + 8, BOTTOM_Y);
 
@@ -229,7 +197,10 @@ export class LevelSelectView implements View {
 
     show(): void {
         this.node.active = true;
-        this.refresh();
+        const save = services().save.get();
+        const index = Math.min(save.unlockedIndex, LEVEL_COUNT - 1);
+        this.chapterIndex = chapterForLevel(index).index;
+        this.rebuild();
     }
 
     hide(): void {
@@ -240,278 +211,222 @@ export class LevelSelectView implements View {
         this.node.destroy();
     }
 
-    /** 自上而下摆放 8 个分区；整艘船在可用纵向范围内垂直居中 */
-    private buildShip(root: Node, router: ViewRouter): void {
-        const shapes: SectionShape[] = [];
-        for (const shape of SECTION_SHAPES) {
-            if (levelOf(shape.systemId) === undefined) {
-                warn(`[LevelSelectView] levels.ts 里没有系统 ${shape.systemId} 对应的关卡`);
-                continue;
-            }
-            shapes.push(shape);
-        }
-        if (shapes.length === 0) {
+    private createArrow(parent: Node, direction: number): Node {
+        const node = createNode(direction < 0 ? 'prev' : 'next', parent);
+        setSize(node, ARROW_SIZE, ARROW_SIZE);
+        addSprite(
+            node,
+            services().assets.getSpriteFrame(direction < 0 ? UI_ASSET.iconPrev : UI_ASSET.iconNext),
+        );
+        addButton(node, () => {
+            this.changeChapter(direction);
+        }, { scaleOnPress: true });
+        return node;
+    }
+
+    private changeChapter(delta: number): void {
+        const next = (this.chapterIndex + delta + CHAPTERS.length) % CHAPTERS.length;
+        if (next === this.chapterIndex) {
             return;
         }
+        this.chapterIndex = next;
+        this.rebuild();
+    }
 
-        let total = SECTION_GAP * (shapes.length - 1);
-        for (const shape of shapes) {
-            total += sectionHeight(shape);
+    /** 重建当前章节的 24 个格子 */
+    private rebuild(): void {
+        for (const child of this.grid.children.slice()) {
+            child.destroy();
         }
+        this.cells.length = 0;
 
-        let cursor = MAP_TOP - (MAP_HEIGHT - total) / 2;
-        for (const shape of shapes) {
-            const level = levelOf(shape.systemId);
-            if (level === undefined) {
-                continue;
+        const save = services().save.get();
+        const chapter = CHAPTERS[this.chapterIndex];
+        const start = this.chapterIndex * LEVELS_PER_CHAPTER;
+        this.chapterTitle.string = `第 ${chapter.index + 1} 章 · ${chapter.name}`;
+        this.chapterTagline.string = chapter.tagline;
+
+        let chapterStars = 0;
+        let cleared = 0;
+        let totalStars = 0;
+        for (let i = 0; i < LEVEL_COUNT; i++) {
+            const value = save.stars[levelAt(i).def.id] ?? 0;
+            if (value > 0) {
+                cleared += 1;
+                totalStars += value;
             }
-            const height = sectionHeight(shape);
-            this.sections.push(this.createSection(root, shape, level, router));
-            const section = this.sections[this.sections.length - 1];
-            place(section.node, CENTER_X, cursor - height / 2);
-            cursor -= height + SECTION_GAP;
+            if (i >= start && i < start + LEVELS_PER_CHAPTER) {
+                chapterStars += value;
+            }
+        }
+        this.chapterStars.string = `本章 ${clearedInRange(save.stars, start)}/${LEVELS_PER_CHAPTER}    ★ ${chapterStars}/${LEVELS_PER_CHAPTER * 3}`;
+        this.summary.string = `全船 ${cleared}/${LEVEL_COUNT}    ${STRINGS.level_stars} ${totalStars}/${LEVEL_COUNT * 3}`;
+
+        const gridHeight = GRID_TOP - (BOTTOM_Y + BOTTOM_HEIGHT / 2 + 10);
+        const totalHeight = GRID_ROWS * CELL_HEIGHT + (GRID_ROWS - 1) * GRID_GAP;
+        const top = gridHeight / 2 - (gridHeight - totalHeight) / 2;
+        for (let row = 0; row < GRID_ROWS; row++) {
+            for (let col = 0; col < GRID_COLUMNS; col++) {
+                const local = row * GRID_COLUMNS + col;
+                const globalIndex = start + local;
+                if (globalIndex >= LEVEL_COUNT) {
+                    continue;
+                }
+                const x = (col - (GRID_COLUMNS - 1) / 2) * (CELL_WIDTH + GRID_GAP);
+                const y = top - CELL_HEIGHT / 2 - row * (CELL_HEIGHT + GRID_GAP);
+                this.cells.push(this.createCell(globalIndex, local, x, y, save.unlockedIndex));
+            }
         }
     }
 
-    private createSection(
-        parent: Node,
-        shape: SectionShape,
-        level: LevelDef,
-        router: ViewRouter,
-    ): ShipSection {
-        const width = sectionWidth(shape);
-        const height = sectionHeight(shape);
-        const node = createNode(`section_${shape.systemId}`, parent);
-        setSize(node, width, height);
-
+    private createCell(
+        globalIndex: number,
+        localIndex: number,
+        x: number,
+        y: number,
+        unlockedIndex: number,
+    ): Cell {
+        const plan = levelAt(globalIndex);
+        const level = plan.def;
+        const node = createNode(`cell_${globalIndex}`, this.grid);
+        setSize(node, CELL_WIDTH, CELL_HEIGHT);
+        setPos(node, x, y);
         const graphics = node.addComponent(Graphics);
 
-        const bodyCenterY = -height / 2 + shape.height / 2;
-        const bodyCenterWidth = shape.topHalf + shape.bottomHalf;
+        const numberNode = createNode('number', node);
+        const number = addLabel(numberNode, `${localIndex + 1 < 10 ? '0' : ''}${localIndex + 1}`, {
+            fontSize: THEME.fontSize.heading,
+            color: THEME.color.textPrimary,
+            bold: true,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: 56,
+            height: 34,
+        });
+        setPos(numberNode, 2, 10);
 
-        // 呼吸描边：单独一个节点，改 active 即可开关
-        const pulse = createNode('pulse', node);
-        setSize(pulse, width, height);
-        const pulseGraphics = pulse.addComponent(Graphics);
-        const pulseOpacity = pulse.addComponent(UIOpacity);
-        tween(pulseOpacity)
-            .to(0.9, { opacity: 70 }, { easing: 'sineInOut' })
-            .to(0.9, { opacity: 220 }, { easing: 'sineInOut' })
-            .union()
-            .repeatForever()
-            .start();
-        pulse.active = false;
+        const globalNode = createNode('global', node);
+        const globalIndexLabel = addLabel(globalNode, `#${globalIndex + 1}`, {
+            fontSize: THEME.fontSize.micro,
+            color: THEME.color.textSecondary,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: 44,
+            height: 14,
+        });
+        setPos(globalNode, CELL_WIDTH / 2 - 26, CELL_HEIGHT / 2 - 13);
 
         const emblemNode = createNode('emblem', node);
         setSize(emblemNode, EMBLEM_SIZE, EMBLEM_SIZE);
-        const emblem = addSprite(emblemNode, services().assets.getSpriteFrame(systemEmblem(shape.systemId)));
-        setPos(emblemNode, -bodyCenterWidth / 2 + EMBLEM_LEFT_PAD, bodyCenterY + NAME_OFFSET_Y);
-
-        const nameNode = createNode('name', node);
-        const name = addLabel(nameNode, systemName(shape.systemId), {
-            fontSize: THEME.fontSize.caption,
-            color: THEME.color.panelDeep,
-            bold: true,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: bodyCenterWidth - EMBLEM_LEFT_PAD * 2 - EMBLEM_SIZE,
-            height: NAME_HEIGHT,
-        });
-        setPos(nameNode, EMBLEM_SIZE / 2 + 6, bodyCenterY + NAME_OFFSET_Y);
-
-        const indexNode = createNode('index', node);
-        const sectionIndex = level.index + 1;
-        const indexLabel = addLabel(indexNode, `${sectionIndex < 10 ? '0' : ''}${sectionIndex}`, {
-            fontSize: THEME.fontSize.micro,
-            color: THEME.color.textDim,
-            bold: true,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: 24,
-            height: 16,
-        });
-        setPos(indexNode, bodyCenterWidth / 2 - 20, bodyCenterY + NAME_OFFSET_Y + 2);
+        const emblem = addSprite(emblemNode, services().assets.getSpriteFrame(systemEmblem(level.systemId)));
+        setPos(emblemNode, -CELL_WIDTH / 2 + 18, CELL_HEIGHT / 2 - 17);
 
         const starsGroup = createNode('stars', node);
         const stars: Sprite[] = [];
-        for (let i = 0; i < STAR_COUNT; i++) {
+        for (let i = 0; i < 3; i++) {
             const star = createNode(`star_${i}`, starsGroup);
             setSize(star, STAR_SIZE, STAR_SIZE);
-            setPos(star, (i - (STAR_COUNT - 1) / 2) * STAR_STEP, 0);
+            setPos(star, (i - 1) * STAR_STEP, 0);
             stars.push(addSprite(star, null));
         }
-        setPos(starsGroup, 8, bodyCenterY + BADGE_OFFSET_Y);
+        setPos(starsGroup, 8, -CELL_HEIGHT / 2 + 15);
 
-        const lock = createNode('lock', node);
-        setSize(lock, LOCK_SIZE, LOCK_SIZE);
-        setPos(lock, 8, bodyCenterY + BADGE_OFFSET_Y);
-        const lockSprite = addSprite(lock, null);
-
-        const params: GameParams = { levelId: level.id };
         const button = addButton(node, () => {
-            router.show('game', params);
+            const params: GameParams = { levelId: level.id };
+            this.router.show('game', params);
         });
 
-        return {
-            shape,
-            level,
+        const cell: Cell = {
             node,
             graphics,
-            pulse,
-            pulseGraphics,
+            number,
+            globalIndex: globalIndexLabel,
             emblem,
-            name,
-            indexLabel,
-            starsGroup,
             stars,
-            lock,
-            lockSprite,
             button,
         };
+        this.applyCell(cell, plan.def.id, level.index, unlockedIndex);
+        return cell;
     }
 
-    /** 按存档刷新解锁态与星级 */
-    private refresh(): void {
-        const assets = services().assets;
+    /** 按存档状态刷新单个格子的配色、星级与锁 */
+    private applyCell(
+        cell: Cell,
+        levelId: string,
+        index: number,
+        unlockedIndex: number,
+    ): void {
         const save = services().save.get();
+        const stars = save.stars[levelId] ?? 0;
+        const unlocked = index <= unlockedIndex;
+        const state: CellState = stars > 0 ? 'cleared' : unlocked ? 'playable' : 'locked';
+        const isNext = index === Math.min(unlockedIndex, LEVEL_COUNT - 1);
 
-        let cleared = 0;
-        let starTotal = 0;
-        for (const level of LEVELS) {
-            const stars = save.stars[level.id] ?? 0;
-            if (stars > 0) {
-                cleared += 1;
-                starTotal += stars;
-            }
-        }
-        this.summaryLabel.string = `${STRINGS.level_progress} ${cleared} / ${LEVELS.length}    ${STRINGS.level_stars} ${starTotal} / ${LEVELS.length * 3}`;
+        cell.graphics.clear();
+        cell.graphics.fillColor = cellFill(state);
+        cell.graphics.strokeColor = isNext ? THEME.color.accent : cellEdge(state);
+        cell.graphics.lineWidth = isNext ? UI_STROKE_WIDTH + 1 : UI_STROKE_WIDTH;
+        cell.graphics.roundRect(
+            -CELL_WIDTH / 2,
+            -CELL_HEIGHT / 2,
+            CELL_WIDTH,
+            CELL_HEIGHT,
+            THEME.radius.chip,
+        );
+        cell.graphics.fill();
+        cell.graphics.stroke();
 
-        for (const section of this.sections) {
-            const stars = save.stars[section.level.id] ?? 0;
-            const unlocked = section.level.index <= save.unlockedIndex;
-            const state: SectionState = stars > 0 ? 'cleared' : unlocked ? 'playable' : 'locked';
-
-            this.drawSection(section, state);
-            section.button.interactable = state !== 'locked';
-            section.name.color = state === 'locked' ? THEME.color.textDim : THEME.color.panelDeep;
-            section.indexLabel.color =
-                state === 'locked' ? THEME.color.textDim : THEME.color.panelDeep;
-            section.emblem.color = state === 'locked' ? THEME.color.textDim : new Color(255, 255, 255, 235);
-            section.starsGroup.active = state !== 'locked';
-            section.lock.active = state === 'locked';
-            section.pulse.active = state === 'playable';
-
-            for (let i = 0; i < section.stars.length; i++) {
-                const path = i < stars ? UI_ASSET.iconStarOn : UI_ASSET.iconStarOff;
-                section.stars[i].spriteFrame = assets.getSpriteFrame(path);
-            }
-            section.lockSprite.spriteFrame = assets.getSpriteFrame(UI_ASSET.iconLock);
-        }
-    }
-
-    /** 分区金属板：阴影 → 主体 → 高光 → 内嵌线 → 铆钉 */
-    private drawSection(section: ShipSection, state: SectionState): void {
-        const graphics = section.graphics;
-        const shape = section.shape;
-        const total = shape.height + shape.tip;
-        const bodyCenterY = -total / 2 + shape.height / 2;
-        const bodyTop = -total / 2 + shape.height;
-        const bodyBottom = -total / 2;
-
-        graphics.clear();
-
-        graphics.fillColor = new Color(3, 6, 14, 165);
-        graphics.moveTo(-shape.topHalf, bodyTop - 6);
-        graphics.lineTo(shape.topHalf, bodyTop - 6);
-        graphics.lineTo(shape.bottomHalf, bodyBottom - 5);
-        graphics.lineTo(-shape.bottomHalf, bodyBottom - 5);
-        graphics.close();
-        graphics.fill();
-
-        graphics.fillColor = plateFill(state);
-        graphics.strokeColor = plateEdge(state);
-        graphics.lineWidth = UI_STROKE_WIDTH;
-        traceBody(graphics, shape, 0);
-        graphics.fill();
-        graphics.stroke();
-
-        // 顶部高光：沿上沿画一条 2px 亮线
-        graphics.strokeColor = plateHighlight(state);
-        graphics.lineWidth = 2;
-        graphics.moveTo(-shape.topHalf + 6, bodyTop - 3);
-        graphics.lineTo(shape.topHalf - 6, bodyTop - 3);
-        graphics.stroke();
-
-        // 内嵌线
-        graphics.strokeColor = plateInner(state);
-        graphics.lineWidth = 1;
-        traceBody(graphics, shape, 7);
-        graphics.stroke();
-
-        // 铆钉
-        const rivetY = bodyCenterY + shape.height / 2 - 16;
-        const rivetX = Math.min(shape.topHalf * 0.6, 140);
-        graphics.fillColor = new Color(4, 8, 16, 120);
-        for (const x of [-rivetX, rivetX]) {
-            graphics.circle(x, rivetY, 3);
-            graphics.fill();
-        }
-        const bottomRivetY = bodyCenterY - shape.height / 2 + 14;
-        const bottomRivetX = Math.min(shape.bottomHalf * 0.55, 150);
-        for (const x of [-bottomRivetX, bottomRivetX]) {
-            graphics.circle(x, bottomRivetY, 3);
-            graphics.fill();
+        // 当前可玩的下一关：一条顶部亮线
+        if (isNext) {
+            cell.graphics.strokeColor = THEME.color.gold;
+            cell.graphics.lineWidth = 2;
+            cell.graphics.moveTo(-CELL_WIDTH / 2 + 12, CELL_HEIGHT / 2 - 5);
+            cell.graphics.lineTo(CELL_WIDTH / 2 - 12, CELL_HEIGHT / 2 - 5);
+            cell.graphics.stroke();
         }
 
-        // 可玩分区的呼吸描边
-        section.pulseGraphics.clear();
-        if (state === 'playable') {
-            section.pulseGraphics.strokeColor = THEME.color.accent;
-            section.pulseGraphics.lineWidth = 3;
-            traceBody(section.pulseGraphics, shape, -3);
-            section.pulseGraphics.stroke();
-        }
+        const textColor =
+            state === 'locked' ? THEME.color.textDim : THEME.color.panelDeep;
+        cell.number.color = textColor;
+        cell.globalIndex.color = state === 'locked' ? THEME.color.textDim : THEME.color.textSecondary;
+        cell.emblem.color =
+            state === 'locked' ? THEME.color.textDim : new Color(255, 255, 255, 235);
 
-        section.emblem.spriteFrame = services().assets.getSpriteFrame(systemEmblem(shape.systemId));
+        for (let i = 0; i < cell.stars.length; i++) {
+            const path = i < stars ? UI_ASSET.iconStarOn : UI_ASSET.iconStarOff;
+            cell.stars[i].spriteFrame = services().assets.getSpriteFrame(path);
+            cell.stars[i].color = state === 'locked' ? THEME.color.textDim : new Color(255, 255, 255, 255);
+        }
+        cell.button.interactable = state !== 'locked';
     }
 }
 
-function plateFill(state: SectionState): Color {
+function cellFill(state: CellState): Color {
     if (state === 'cleared') {
-        return new Color(38, 138, 154, 245);
+        return new Color(38, 138, 154, 240);
     }
     if (state === 'playable') {
-        return new Color(216, 146, 48, 248);
+        return new Color(216, 146, 48, 245);
     }
-    return new Color(17, 26, 51, 240);
+    return new Color(17, 26, 51, 235);
 }
 
-function plateEdge(state: SectionState): Color {
+function cellEdge(state: CellState): Color {
     if (state === 'cleared') {
-        return new Color(122, 240, 250, 255);
+        return new Color(122, 240, 250, 220);
     }
     if (state === 'playable') {
-        return new Color(255, 225, 168, 255);
+        return new Color(255, 225, 168, 220);
     }
-    return new Color(42, 69, 112, 255);
+    return new Color(42, 69, 112, 200);
 }
 
-function plateHighlight(state: SectionState): Color {
-    if (state === 'cleared') {
-        return new Color(175, 251, 255, 220);
+function clearedInRange(stars: Record<string, number>, start: number): number {
+    let count = 0;
+    for (let i = start; i < start + LEVELS_PER_CHAPTER && i < LEVEL_COUNT; i++) {
+        if ((stars[levelAt(i).def.id] ?? 0) > 0) {
+            count += 1;
+        }
     }
-    if (state === 'playable') {
-        return new Color(255, 246, 214, 230);
-    }
-    return new Color(58, 94, 140, 160);
-}
-
-function plateInner(state: SectionState): Color {
-    if (state === 'cleared') {
-        return new Color(10, 60, 72, 130);
-    }
-    if (state === 'playable') {
-        return new Color(110, 60, 10, 120);
-    }
-    return new Color(30, 52, 86, 120);
+    return count;
 }

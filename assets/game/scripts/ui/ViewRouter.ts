@@ -47,6 +47,7 @@ import {
 /** 界面贴图路径（相对 Bundle game-assets 根目录，SpriteFrame 子资源） */
 export const UI_ASSET = {
     bgSpace: 'bg/bg_space/spriteFrame',
+    bgHome: 'bg/bg_story_home/spriteFrame',
     bgMap: 'bg/bg_map/spriteFrame',
     bgCodex: 'bg/bg_codex/spriteFrame',
     bgBoard: 'bg/bg_board/spriteFrame',
@@ -62,7 +63,6 @@ export const UI_ASSET = {
     iconHint: 'ui/icon_hint/spriteFrame',
     iconAddTime: 'ui/icon_addtime/spriteFrame',
     iconAssist: 'ui/icon_assist/spriteFrame',
-    iconSkip: 'ui/icon_skip/spriteFrame',
     iconPause: 'ui/icon_pause/spriteFrame',
     iconStarOn: 'ui/icon_star_on/spriteFrame',
     iconStarOff: 'ui/icon_star_off/spriteFrame',
@@ -71,6 +71,10 @@ export const UI_ASSET = {
     iconPrev: 'ui/icon_prev/spriteFrame',
     iconNext: 'ui/icon_next/spriteFrame',
     iconClose: 'ui/icon_close/spriteFrame',
+    iconO2: 'ui/icon_o2/spriteFrame',
+    iconSignal: 'ui/icon_signal/spriteFrame',
+    threatAlien: 'fx/alien_stalker/spriteFrame',
+    threatVignette: 'fx/threat_vignette/spriteFrame',
     storyOpen: 'story/story_open/spriteFrame',
     storyEnd: 'story/story_end/spriteFrame',
 } as const;

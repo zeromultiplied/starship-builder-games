@@ -22,6 +22,27 @@ export interface TrayLayout {
     gap: number;
 }
 
+/** 二维托位：支持多行散乱摆放 */
+export interface TraySlot {
+    x: number;
+    y: number;
+}
+
+/**
+ * mulberry32 确定性随机源：同一 seed 永远给出同一串 [0,1) 随机数。
+ * 关卡生成、托盘散乱都靠它保证「同一关每次进入完全一致」。
+ */
+export function mulberry32(seed: number): () => number {
+    let state = seed >>> 0;
+    return (): number => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = state;
+        t = Math.imul(t ^ (t >>> 15), 1 | t);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
 /** 一次正确放置后的连击数 */
 export function nextCombo(combo: number): number {
     return combo + 1;
@@ -84,6 +105,62 @@ export function shuffle<T>(list: readonly T[], rand: () => number): T[] {
         items[j] = current;
     }
     return items;
+}
+
+/**
+ * 托盘二维散乱排布：零件多于 4 个且高度允许时摆成两行，
+ * 再按 scatter 加一点位置抖动。scatter = 0 时是整齐单行/双行。
+ * 所有托位都会夹在托盘边界内（按最宽零件的半宽/半高留边）。
+ */
+export function trayLayout2D(
+    count: number,
+    trayWidth: number,
+    trayHeight: number,
+    maxPartSize: number,
+    scatter: number,
+    rand: () => number,
+): TraySlot[] {
+    const total = Math.max(1, count);
+    const twoRows = total > 4 && maxPartSize * 2 + 16 <= trayHeight && scatter > 0.15;
+    const rowCount = twoRows ? 2 : 1;
+    const split: number[] = [];
+    if (rowCount === 2) {
+        const top = Math.ceil(total / 2);
+        split.push(top, total - top);
+    } else {
+        split.push(total);
+    }
+
+    const yLimit = Math.max(0, trayHeight / 2 - maxPartSize / 2 - 6);
+    const rowY: number[] = [];
+    if (rowCount === 2) {
+        const offset = Math.min(yLimit, maxPartSize * 0.55 + 8);
+        rowY.push(offset, -offset);
+    } else {
+        rowY.push(0);
+    }
+
+    const xLimit = Math.max(0, trayWidth / 2 - maxPartSize / 2 - 6);
+    const maxGap = maxPartSize + 14;
+    const slots: TraySlot[] = [];
+    const jitter = Math.max(0, Math.min(1, scatter)) * Math.min(8, maxPartSize * 0.1);
+    for (let row = 0; row < rowCount; row++) {
+        const rowCountItems = split[row];
+        const gap =
+            rowCountItems > 1
+                ? Math.min(maxGap, (trayWidth - maxPartSize) / (rowCountItems - 1))
+                : 0;
+        for (let i = 0; i < rowCountItems; i++) {
+            const baseX = (i - (rowCountItems - 1) / 2) * gap;
+            const x = baseX + (rand() * 2 - 1) * jitter;
+            const y = rowY[row] + (rand() * 2 - 1) * jitter;
+            slots.push({
+                x: Math.max(-xLimit, Math.min(xLimit, x)),
+                y: Math.max(-yLimit, Math.min(yLimit, y)),
+            });
+        }
+    }
+    return slots;
 }
 
 /**

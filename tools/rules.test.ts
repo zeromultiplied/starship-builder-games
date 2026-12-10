@@ -21,7 +21,12 @@ import {
     shuffle,
     starsFor,
     trayLayout,
+    trayLayout2D,
 } from '../assets/game/scripts/core/rules';
+import { LEVEL_COUNT, levelAt, LEVEL_PLANS } from '../assets/game/scripts/core/levelgen';
+import { CHAPTERS, LEVELS_PER_CHAPTER } from '../assets/game/scripts/config/levels';
+import { PARTS, PART_IDS } from '../assets/game/scripts/config/parts';
+import { SYSTEMS, SYSTEM_ORDER } from '../assets/game/scripts/config/ship';
 
 /** 每累计该数量的连击奖励一次时间（与 LevelController 的 COMBO_BONUS_STEP 一致） */
 const COMBO_STEP = 3;
@@ -206,3 +211,147 @@ test('放置裁决：槽位被别的零件占着时，对得上也算放错', ()
 test('放置裁决：没落在槽位上不判对错', () => {
     equal(judgePlacement('keel_beam', null, false), 'none');
 });
+
+// ---------------------------------------------------------------- 托盘二维散乱
+
+test('托盘二维：同一 seed 结果可复现', () => {
+    const a = trayLayout2D(8, 600, 270, 104, 0.8, seeded(42));
+    const b = trayLayout2D(8, 600, 270, 104, 0.8, seeded(42));
+    deepStrictEqual(a, b);
+});
+
+test('托盘二维：多零件摆成两行且都在托盘边界内', () => {
+    const slots = trayLayout2D(8, 600, 270, 104, 0.7, seeded(7));
+    equal(slots.length, 8);
+    let top = 0;
+    let bottom = 0;
+    for (const slot of slots) {
+        ok(Math.abs(slot.x) + 104 / 2 <= 600 / 2 + 1e-9, `托位 x 越界：${slot.x}`);
+        ok(Math.abs(slot.y) + 104 / 2 <= 270 / 2 + 1e-9, `托位 y 越界：${slot.y}`);
+        if (slot.y > 0) {
+            top += 1;
+        } else if (slot.y < 0) {
+            bottom += 1;
+        }
+    }
+    ok(top > 0 && bottom > 0, '8 个零件应分成上下两行');
+});
+
+test('托盘二维：scatter 为 0 时整齐单行（放得下时）', () => {
+    const slots = trayLayout2D(4, 600, 270, 104, 0, seeded(9));
+    for (const slot of slots) {
+        equal(slot.y, 0);
+    }
+});
+
+// ---------------------------------------------------------------- 关卡生成
+
+test('关卡生成：总数支持 200+，id 唯一', () => {
+    ok(LEVEL_COUNT >= 200, `关卡总数 ${LEVEL_COUNT} 少于 200`);
+    equal(LEVEL_COUNT, CHAPTERS.length * LEVELS_PER_CHAPTER);
+    const ids = new Set<string>();
+    for (const plan of LEVEL_PLANS) {
+        ok(!ids.has(plan.def.id), `关卡 id 重复：${plan.def.id}`);
+        ids.add(plan.def.id);
+    }
+    equal(ids.size, LEVEL_COUNT);
+});
+
+test('关卡生成：同一关号永远生成同一份计划', () => {
+    deepStrictEqual(levelAt(37), levelAt(37));
+    deepStrictEqual(levelAt(239), levelAt(239));
+});
+
+test('关卡生成：前 8 关保持旧版零件与限时（旧存档兼容）', () => {
+    const expected = [
+        ['keel_beam', 'bow_cone', 'stern_block', 'rib_frame', 'hull_plate', 'hull_rivet'],
+        ['engine_mount', 'engine_core', 'turbine', 'fuel_pipe', 'nozzle', 'exhaust_ring'],
+        ['cabin_panel', 'window_frame', 'porthole', 'hatch_door', 'airlock_seal', 'ladder'],
+        ['fuel_tank', 'fuel_valve', 'fuel_pump', 'pressure_gauge', 'coolant_pipe', 'fuel_cap'],
+        ['armor_plate', 'shield_emitter', 'bumper', 'heat_shield', 'armor_bolt', 'wing_fin'],
+        ['bridge_console', 'pilot_seat', 'monitor', 'control_lever', 'bridge_dome', 'antenna_mast'],
+        ['oxygen_tank', 'air_filter', 'water_recycler', 'grow_light', 'med_pod', 'heater'],
+        ['radar_dish', 'nav_gyro', 'star_map', 'radio_unit', 'beacon', 'thruster_rcs'],
+    ];
+    const times = [60, 55, 50, 46, 43, 40, 37, 34];
+    for (let i = 0; i < 8; i++) {
+        const def = levelAt(i).def;
+        equal(def.id, `level_${i + 1}`);
+        deepStrictEqual(def.partIds, expected[i]);
+        equal(def.timeLimit, times[i]);
+    }
+});
+
+test('关卡生成：每关 6~10 个零件、零件存在且不重复', () => {
+    for (const plan of LEVEL_PLANS) {
+        const count = plan.def.partIds.length;
+        ok(count >= 6 && count <= 10, `${plan.def.id} 零件数 ${count} 越界`);
+        const seen = new Set<string>();
+        for (const partId of plan.def.partIds) {
+            ok(PARTS[partId] !== undefined, `${plan.def.id} 引用了不存在的零件 ${partId}`);
+            ok(!seen.has(partId), `${plan.def.id} 零件重复：${partId}`);
+            seen.add(partId);
+        }
+    }
+});
+
+test('关卡生成：槽位数量与零件一致，且不超出装配板范围', () => {
+    for (const plan of LEVEL_PLANS) {
+        equal(plan.slots.length, plan.def.partIds.length);
+        const ids = new Set<string>();
+        for (const slot of plan.slots) {
+            equal(slot.partId, plan.def.partIds[plan.slots.indexOf(slot)]);
+            ok(!ids.has(slot.id), `${plan.def.id} 槽位 id 重复：${slot.id}`);
+            ids.add(slot.id);
+            ok(Math.abs(slot.x) + slot.hitW / 2 <= 282, `${plan.def.id} 槽位 x 越界`);
+            ok(Math.abs(slot.y) + slot.hitH / 2 <= 232, `${plan.def.id} 槽位 y 越界`);
+        }
+    }
+});
+
+test('关卡生成：章节首关有完整故事，普通关有目标文案', () => {
+    for (const chapter of CHAPTERS) {
+        const start = planOfChapter(chapter.index, 0);
+        equal(start.def.story, chapter.story);
+        ok(start.def.isChapterStart);
+    }
+    for (const plan of LEVEL_PLANS) {
+        ok(plan.def.story.length > 0, `${plan.def.id} 故事为空`);
+    }
+});
+
+test('关卡生成：后期零件更多、限时更紧、容差更小', () => {
+    const early = levelAt(LEVELS_PER_CHAPTER - 1).def;
+    const late = levelAt(LEVEL_COUNT - 1).def;
+    ok(late.partIds.length >= early.partIds.length, '后期零件数没有增加');
+    ok(late.timeLimit <= levelAt(8).def.timeLimit, '后期限时没有收紧');
+    ok(late.slotTolerance <= early.slotTolerance, '后期槽位容差没有收紧');
+    ok(late.threat >= early.threat, '后期威胁强度没有提高');
+});
+
+test('关卡生成：每章覆盖全部 8 个系统', () => {
+    for (let chapter = 0; chapter < CHAPTERS.length; chapter++) {
+        const systems = new Set<string>();
+        for (let i = 0; i < LEVELS_PER_CHAPTER; i++) {
+            systems.add(planOfChapter(chapter, i).def.systemId);
+        }
+        equal(systems.size, Object.keys(SYSTEMS).length, `第 ${chapter + 1} 章没有覆盖全部系统`);
+    }
+});
+
+test('零件库：80 个零件，8 个系统各 10 件，池与零件表一致', () => {
+    equal(PART_IDS.length, 80);
+    equal(Object.keys(PARTS).length, 80);
+    for (const systemId of SYSTEM_ORDER) {
+        const pool = SYSTEMS[systemId].parts;
+        equal(pool.length, 10, `${systemId} 零件池不是 10 件`);
+        for (const partId of pool) {
+            ok(PARTS[partId] !== undefined, `${systemId} 池里有无记录零件 ${partId}`);
+            equal(PARTS[partId].systemId, systemId, `${partId} 的 systemId 不一致`);
+        }
+    }
+});
+
+function planOfChapter(chapterIndex: number, localIndex: number) {
+    return levelAt(chapterIndex * LEVELS_PER_CHAPTER + localIndex);
+}

@@ -21,6 +21,8 @@ export const LEVEL_ART: Record<string, LevelArt> = {
     bridge: { bg: 'bg/bg_bridge/spriteFrame', accent: '#8A7BFF' },
     life: { bg: 'bg/bg_life/spriteFrame', accent: '#4BE38A' },
     nav: { bg: 'bg/bg_nav/spriteFrame', accent: '#6AA8FF' },
+    nest: { bg: 'bg/bg_nest/spriteFrame', accent: '#C46AFF' },
+    gate: { bg: 'bg/bg_gate/spriteFrame', accent: '#FFD98A' },
 };
 
 const FALLBACK: LevelArt = { bg: 'bg/bg_space/spriteFrame', accent: '#3FD6E0' };

@@ -20,6 +20,7 @@ export type SfxId =
     | 'wrong'
     | 'step'
     | 'tick'
+    | 'threat'
     | 'win'
     | 'fail'
     | 'takeoff'
