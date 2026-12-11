@@ -48,9 +48,10 @@ const AUDIO_PATHS: string[] = [
 
 const SPRITE_PATHS: string[] = [
     UI_ASSET.bgSpace,
-    UI_ASSET.bgMap,
+    UI_ASSET.bgPlanetMap,
     UI_ASSET.bgCodex,
-    UI_ASSET.bgBoard,
+    UI_ASSET.shipWreck,
+    UI_ASSET.shipGlow,
     UI_ASSET.panel,
     UI_ASSET.panelWarm,
     UI_ASSET.panelDanger,

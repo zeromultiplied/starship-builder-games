@@ -52,9 +52,10 @@ const SPRITE_PATHS: string[] = [
     UI_ASSET.bgSpace,
 
 ===== 第 2 页（每页 50 行源码；标记行不计入）=====
-    UI_ASSET.bgMap,
+    UI_ASSET.bgPlanetMap,
     UI_ASSET.bgCodex,
-    UI_ASSET.bgBoard,
+    UI_ASSET.shipWreck,
+    UI_ASSET.shipGlow,
     UI_ASSET.panel,
     UI_ASSET.panelWarm,
     UI_ASSET.panelDanger,
@@ -101,9 +102,9 @@ export function startApp(uiRoot: Node, bgLayer: Node, dragLayer: Node): void {
     const prepareViews = (): void => {
         if (viewsReady) {
             return;
-        }
 
 ===== 第 3 页（每页 50 行源码；标记行不计入）=====
+        }
         viewsReady = true;
         router.register(new HomeView(uiRoot, router));
         router.register(new LevelSelectView(uiRoot, router));
@@ -155,9 +156,9 @@ async function loadAssets(
 
 // ===== 文件: assets/game/scripts/core/AssetService.ts =====
 /**
- * 资源服务（scripts/core/AssetService.ts）
 
 ===== 第 4 页（每页 50 行源码；标记行不计入）=====
+ * 资源服务（scripts/core/AssetService.ts）
  *
  * 统一管理 Bundle `game-assets` 的加载与引用计数。
  * 所有权约定：缓存里的每条路径恰好持有一份引用（一次 addRef 对应一次 decRef）。
@@ -207,9 +208,9 @@ export class AssetService {
                 (err: Error | null, bundle: AssetManager.Bundle | null): void => {
                     if (bundle === null || bundle === undefined) {
                         const reason = err instanceof Error ? err.message : String(err);
-                        reject(new Error(`[AssetService] Bundle "${BUNDLE_NAME}" 加载失败：${reason}`));
 
 ===== 第 5 页（每页 50 行源码；标记行不计入）=====
+                        reject(new Error(`[AssetService] Bundle "${BUNDLE_NAME}" 加载失败：${reason}`));
                         return;
                     }
                     this.bundle = bundle;
@@ -259,9 +260,9 @@ export class AssetService {
                     return;
                 }
                 resolve();
-            };
 
 ===== 第 6 页（每页 50 行源码；标记行不计入）=====
+            };
 
             const onLoaded = (
                 path: string,
@@ -311,9 +312,9 @@ export class AssetService {
     getAudioClip(path: string): AudioClip | null {
         const asset = this.cache.get(path);
         if (asset === undefined || !(asset instanceof AudioClip) || !isValid(asset)) {
-            return null;
 
 ===== 第 7 页（每页 50 行源码；标记行不计入）=====
+            return null;
         }
         return asset;
     }
@@ -363,9 +364,9 @@ export class AssetService {
         if (this.tokenSeq !== token || this.cache.has(path)) {
             // 批次已被后续 preload 取代，或同路径已有所有权：丢弃结果并归还本次引用
             if (source !== null) {
-                source.decRef();
 
 ===== 第 8 页（每页 50 行源码；标记行不计入）=====
+                source.decRef();
             }
             asset.decRef();
             return;
@@ -417,9 +418,9 @@ function clamp01(value: number): number {
     return Math.min(1, Math.max(0, value));
 }
 
-export class AudioService {
 
 ===== 第 9 页（每页 50 行源码；标记行不计入）=====
+export class AudioService {
     private root: Node | null = null;
     private bgm: AudioSource | null = null;
     private readonly sfxPool: AudioSource[] = [];
@@ -469,9 +470,9 @@ export class AudioService {
         }
 
         const path = SFX_PATH_PREFIX + id;
-        const clip = services().assets.getAudioClip(path);
 
 ===== 第 10 页（每页 50 行源码；标记行不计入）=====
+        const clip = services().assets.getAudioClip(path);
         if (clip === null) {
             this.warnMissing(path);
             return;
@@ -521,9 +522,9 @@ export class AudioService {
         bgm.stop();
     }
 
-    applySettings(s: SettingsData): void {
 
 ===== 第 11 页（每页 50 行源码；标记行不计入）=====
+    applySettings(s: SettingsData): void {
         this.settings = {
             bgm: s.bgm,
             sfx: s.sfx,
@@ -575,9 +576,9 @@ export interface GameEvents {
     'app:progress': {};
     'assets:progress': { progress: number };
     'assets:ready': {};
-    'assets:error': { message: string };
 
 ===== 第 12 页（每页 50 行源码；标记行不计入）=====
+    'assets:error': { message: string };
     'codex:unlocked': { partId: string };
 }
 
@@ -629,9 +630,9 @@ function createFullScreenLayer(name: string, canvas: Node): Node {
 export class GameRoot extends Component {
     onLoad(): void {
         view.setDesignResolutionSize(
-            THEME.design.width,
 
 ===== 第 13 页（每页 50 行源码；标记行不计入）=====
+            THEME.design.width,
             THEME.design.height,
             ResolutionPolicy.FIXED_WIDTH,
         );
@@ -683,9 +684,9 @@ export class GameRoot extends Component {
 
 import {
   CHAPTERS,
-  FIELD_LOGS,
 
 ===== 第 14 页（每页 50 行源码；标记行不计入）=====
+  FIELD_LOGS,
   LEVEL_TIERS,
   LEVELS_PER_CHAPTER,
   LEGACY_LEVEL_COUNT,
@@ -736,8 +737,8 @@ const THREAT_PER_CHAPTER = 0.1;
 /** 每隔多少关穿插一次野外日志 */
 const FIELD_LOG_EVERY = 7;
 
-
 ===== 第 15 页（每页 50 行源码；标记行不计入）=====
+
 /** 确定性随机数：mulberry32 */
 export function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -787,9 +788,9 @@ function pickParts(systemId: string, count: number, rand: () => number): string[
     const current = candidates[i];
     candidates[i] = candidates[j];
     candidates[j] = current;
-  }
 
 ===== 第 16 页（每页 50 行源码；标记行不计入）=====
+  }
   return candidates;
 }
 
@@ -839,9 +840,9 @@ export function generateLevel(index: number): LevelDef {
   return {
     id: levelId(index),
     index,
-    chapterId: chapter.id,
 
 ===== 第 17 页（每页 50 行源码；标记行不计入）=====
+    chapterId: chapter.id,
     chapterIndex,
     systemId,
     title: `${systemLabel} · ${LEVEL_TIERS[tier % LEVEL_TIERS.length]}`,
@@ -893,9 +894,9 @@ interface MiniGameApi {
     shareAppMessage?(options: { title?: string; imageUrl?: string }): void;
 }
 
-type MiniGameName = 'wx' | 'tt';
 
 ===== 第 18 页（每页 50 行源码；标记行不计入）=====
+type MiniGameName = 'wx' | 'tt';
 
 function readPlatformApi(name: MiniGameName): MiniGameApi | null {
     const holder = globalThis as unknown as Record<string, unknown>;
@@ -945,9 +946,9 @@ export class PlatformAdapter {
 
     private resolveApi(): MiniGameApi | null {
         return readPlatformApi('wx') ?? readPlatformApi('tt');
-    }
 
 ===== 第 19 页（每页 50 行源码；标记行不计入）=====
+    }
 }
 
 // ===== 文件: assets/game/scripts/core/rules.ts =====
@@ -966,14 +967,6 @@ export class PlatformAdapter {
 
 /** 放置裁决：没落在槽位上就没有对错，其余只有「锁定」与「放错」两种 */
 export type PlaceVerdict = 'lock' | 'wrong' | 'none';
-
-/** 托盘排布结果 */
-export interface TrayLayout {
-    /** 每个托位的 x 坐标（托盘局部坐标，整体以 0 为中心） */
-    xs: number[];
-    /** 相邻托位的水平间距 */
-    gap: number;
-}
 
 /** 一次正确放置后的连击数 */
 export function nextCombo(combo: number): number {
@@ -1000,8 +993,6 @@ export function starsFor(remaining: number, star3: number, star2: number): numbe
         return 2;
     }
     return 1;
-
-===== 第 20 页（每页 50 行源码；标记行不计入）=====
 }
 
 /** 放错扣时：结果不小于 0（扣光由调用方判失败） */
@@ -1009,26 +1000,8 @@ export function applyWrongPenalty(remaining: number, penalty: number): number {
     return Math.max(0, remaining - penalty);
 }
 
-/**
- * 托盘排布：count 个托位在 trayWidth 内横向均分。
- * 均分间距要扣掉最宽零件的半宽之和，否则两端的零件会溢出托盘；
- * 上限是 maxGap（最宽零件 + 一个间距），避免零件少时被拉得太散。
- */
-export function trayLayout(
-    count: number,
-    trayWidth: number,
-    maxPartSize: number,
-    maxGap: number,
-): TrayLayout {
-    const capacity = Math.max(1, count);
-    const gap = capacity > 1 ? Math.min(maxGap, (trayWidth - maxPartSize) / (capacity - 1)) : 0;
-    const xs: number[] = [];
-    for (let i = 0; i < capacity; i++) {
-        xs.push((i - (capacity - 1) / 2) * gap);
-    }
-    return { xs, gap };
-}
 
+===== 第 20 页（每页 50 行源码；标记行不计入）=====
 /** Fisher-Yates 洗牌：不改动入参，随机源由调用方传入（单测传确定性序列） */
 export function shuffle<T>(list: readonly T[], rand: () => number): T[] {
     const items = list.slice();
@@ -1052,8 +1025,6 @@ export function judgePlacement(
 ): PlaceVerdict {
     if (slotPartId === null) {
         return 'none';
-
-===== 第 21 页（每页 50 行源码；标记行不计入）=====
     }
     if (slotOccupied) {
         return 'wrong';
@@ -1083,6 +1054,8 @@ export interface SettingsData {
 export interface SaveData {
     version: number;
     /** levelId -> 1..3 */
+
+===== 第 21 页（每页 50 行源码；标记行不计入）=====
     stars: Record<string, number>;
     /** 已解锁的最大关卡序号（从 0 起） */
     unlockedIndex: number;
@@ -1106,8 +1079,6 @@ const MIGRATIONS: Record<number, (data: SaveData) => void> = {};
 interface LocalStorageLike {
     getItem(key: string): string | null;
     setItem(key: string, value: string): void;
-
-===== 第 22 页（每页 50 行源码；标记行不计入）=====
 }
 
 function isLocalStorageLike(value: unknown): value is LocalStorageLike {
@@ -1135,6 +1106,8 @@ function clamp01(value: number): number {
     return Math.min(1, Math.max(0, value));
 }
 
+
+===== 第 22 页（每页 50 行源码；标记行不计入）=====
 function createDefault(): SaveData {
     return {
         version: CURRENT_VERSION,
@@ -1158,8 +1131,6 @@ function sanitize(raw: unknown): SaveData {
     if (typeof version === 'number' && Number.isFinite(version) && version >= 1) {
         data.version = Math.floor(version);
     }
-
-===== 第 23 页（每页 50 行源码；标记行不计入）=====
 
     const stars = raw['stars'];
     if (isRecord(stars)) {
@@ -1187,6 +1158,8 @@ function sanitize(raw: unknown): SaveData {
     }
 
     const powerups = raw['powerups'];
+
+===== 第 23 页（每页 50 行源码；标记行不计入）=====
     if (isRecord(powerups)) {
         for (const id of POWERUP_IDS) {
             const value = powerups[id];
@@ -1210,8 +1183,6 @@ function sanitize(raw: unknown): SaveData {
         if (typeof vibrate === 'boolean') {
             data.settings.vibrate = vibrate;
         }
-
-===== 第 24 页（每页 50 行源码；标记行不计入）=====
         const volume = settings['volume'];
         if (typeof volume === 'number' && Number.isFinite(volume)) {
             data.settings.volume = clamp01(volume);
@@ -1239,6 +1210,8 @@ export class SaveService {
         bus.emit('app:save', {});
     }
 
+
+===== 第 24 页（每页 50 行源码；标记行不计入）=====
     reset(): void {
         this.data = createDefault();
         this.persist();
@@ -1262,8 +1235,6 @@ export class SaveService {
             return createDefault();
         }
 
-
-===== 第 25 页（每页 50 行源码；标记行不计入）=====
         let parsed: unknown;
         try {
             parsed = JSON.parse(text);
@@ -1291,6 +1262,8 @@ export class SaveService {
         let migrated = false;
         while (data.version < CURRENT_VERSION) {
             const step = MIGRATIONS[data.version];
+
+===== 第 25 页（每页 50 行源码；标记行不计入）=====
             if (step === undefined) {
                 // 没有对应迁移函数时透传，只提升版本号
                 data.version = CURRENT_VERSION;
@@ -1314,8 +1287,6 @@ export class SaveService {
         }
         try {
             storage.setItem(SAVE_KEY, JSON.stringify(data));
-
-===== 第 26 页（每页 50 行源码；标记行不计入）=====
         } catch (err) {
             warn('[SaveService] 写入存档失败', err);
         }
@@ -1345,6 +1316,8 @@ export function initServices(): Services {
             platform: new PlatformAdapter(),
             save: new SaveService(),
             assets: new AssetService(),
+
+===== 第 26 页（每页 50 行源码；标记行不计入）=====
             audio: new AudioService(),
             ads: new AdService(),
         };
@@ -1370,8 +1343,6 @@ export function services(): Services {
 export interface LevelArt {
     /** Bundle 内的背景路径（SpriteFrame 子资源） */
     readonly bg: string;
-
-===== 第 27 页（每页 50 行源码；标记行不计入）=====
     /** 该关的主题色，用于地图分区高亮与图鉴徽章底色 */
     readonly accent: string;
 }
@@ -1401,6 +1372,8 @@ export const STORY_CROP = { x: 0, y: 320, width: 640, height: 440 } as const;
 
 // ===== 文件: assets/game/scripts/config/fx.ts =====
 /**
+
+===== 第 27 页（每页 50 行源码；标记行不计入）=====
  * 特效雪碧图配置（config/fx.ts）
  *
  * 图由 pixelfx 生成，再用 tools/bake_fx.py 缩到一半、重排成单行：
@@ -1424,8 +1397,6 @@ export const FX = {
     /** 零件放错：红色烟团 */
     wrong: {
         path: 'fx/fx_wrong/spriteFrame',
-
-===== 第 28 页（每页 50 行源码；标记行不计入）=====
         frameW: 56,
         frameH: 46,
         frames: 25,
@@ -1455,6 +1426,8 @@ export type FxId = keyof typeof FX;
  *
  * 纯数据 + 类型，禁止 import 'cc'，禁止写逻辑代码。
  *
+
+===== 第 28 页（每页 50 行源码；标记行不计入）=====
  * 关卡不再逐关手写。10 章 × 24 关 = 240 关，全部由 core/levelgen.ts
  * 按「章节 + 关卡序号」确定性生成：同一关号永远得到同一批零件、同一条布局，
  * 但不同关号之间零件组合、数量、限时、容差、威胁强度都会变化。
@@ -1478,8 +1451,6 @@ export interface LevelDef {
   chapterId: string;
   chapterIndex: number;
   systemId: string;
-
-===== 第 29 页（每页 50 行源码；标记行不计入）=====
   /** 供界面展示的短标题，例如「推进引擎 · 核心」 */
   title: string;
   /** 本关一次性投放的全部零件（已去重、已按难度选型） */
@@ -1507,6 +1478,8 @@ export interface LevelDef {
   /** 章节首关：进入时弹完整故事 */
   isChapterStart: boolean;
   /** 章节末关：Boss 关，故事与演出更重 */
+
+===== 第 29 页（每页 50 行源码；标记行不计入）=====
   isBoss: boolean;
 }
 
@@ -1530,8 +1503,6 @@ export interface ChapterDef {
 /** 全部章节：10 章，每章 24 关，共 240 关 */
 export const CHAPTERS: ChapterDef[] = [
   {
-
-===== 第 30 页（每页 50 行源码；标记行不计入）=====
     id: 'chapter_1',
     index: 0,
     name: '坠落荒原',
@@ -1559,6 +1530,8 @@ export const CHAPTERS: ChapterDef[] = [
     name: '冰封峡谷',
     tagline: '舱段冻在千年冰层里，连扳手都会粘手。',
     story:
+
+===== 第 30 页（每页 50 行源码；标记行不计入）=====
       '生活舱冻在峡谷的冰层里，气温低到连扳手都会粘手。阿岚在冰壁上凿出一条窄道，把能拆的舱壁一块块运回营地。',
     bossStory: '冰层下的影子开始移动。把舱壁封死，别让它们钻进营地。',
     regionSystemId: 'cabin',
@@ -1582,12 +1555,38 @@ export const CHAPTERS: ChapterDef[] = [
     tagline: '装甲板像落叶一样漂在失重里。',
     story:
       '飞船被甩进小行星环带，装甲板像落叶一样漂在失重里。阿岚把自己拴在系绳上，一块一块把装甲拖回船身。',
+    bossStory: '环带的阴影里藏着成群的噬光兽。把装甲拼回去，撑到下一次日出。',
+    regionSystemId: 'armor',
+    rotation: 4,
+  },
+  {
+    id: 'chapter_6',
+    index: 5,
+    name: '幽紫穹顶',
+    tagline: '舰桥卡在穹顶下，夜空发出低频嗡鸣。',
+    story:
+      '舰桥卡在一座紫色穹顶下，这里的夜空会发出低频的嗡鸣。阿岚发现穹顶会把声音放大，连自己的心跳都像战鼓。',
+    bossStory: '穹顶的守护者苏醒了。重启舰桥，用探照灯划开黑暗。',
+    regionSystemId: 'bridge',
+    rotation: 5,
+  },
+  {
+    id: 'chapter_7',
+    index: 6,
+    name: '共生花园',
+    tagline: '维生舱落进发光森林，植物在夜里呼吸。',
+    story:
+      '维生舱落进一片发光的森林，植物在夜里缓慢地呼吸。阿岚借它们的根须固定舱体，也第一次在异星吃上了热饭。',
+    bossStory: '森林开始合拢。修好维生系统，让花园重新亮起来。',
+    regionSystemId: 'life',
+    rotation: 6,
+  },
+  {
 
-// ===== （中间部分省略；源程序总量 9070 行，仅提交前 30 页与后 30 页）=====
+// ===== （中间部分省略；源程序总量 9246 行，仅提交前 30 页与后 30 页）=====
 
 
 ===== 第 31 页（每页 50 行源码；标记行不计入）=====
-    Graphics,
     HorizontalTextAlignment,
     Label,
     Layers,
@@ -1637,9 +1636,9 @@ export function addSprite(
     node: Node,
     frame: SpriteFrame | null,
     opts?: { color?: Color; opacity?: number },
+): Sprite {
 
 ===== 第 32 页（每页 50 行源码；标记行不计入）=====
-): Sprite {
     const sprite = node.addComponent(Sprite);
     // CUSTOM 让 setSize 保持权威，否则赋值 spriteFrame 会把节点改成贴图尺寸
     sprite.sizeMode = Sprite.SizeMode.CUSTOM;
@@ -1689,9 +1688,9 @@ export function addLabel(
         width?: number;
         height?: number;
     },
+): Label {
 
 ===== 第 33 页（每页 50 行源码；标记行不计入）=====
-): Label {
     const label = node.addComponent(Label);
     label.useSystemFont = true;
     label.string = text;
@@ -1741,9 +1740,9 @@ export function addRoundedRect(
     graphics.roundRect(x, y, w, h, radius);
     graphics.fill();
     if (opts?.strokeColor) {
+        graphics.strokeColor = opts.strokeColor;
 
 ===== 第 34 页（每页 50 行源码；标记行不计入）=====
-        graphics.strokeColor = opts.strokeColor;
         graphics.lineWidth = opts.strokeWidth ?? 2;
         graphics.stroke();
     }
@@ -1795,9 +1794,9 @@ export function bringToFront(node: Node): void {
  *   - VerticalStack：自上而下的排版游标
  *
  * 坐标约定：THEME 的坐标以设计稿 640×960 的左下角为原点；而 View 的根节点是铺满屏幕的层，
+ * 其局部原点在屏幕中心（FIXED_WIDTH 适配下屏幕中心恒等于设计稿中心 (320, 480)）。
 
 ===== 第 35 页（每页 50 行源码；标记行不计入）=====
- * 其局部原点在屏幕中心（FIXED_WIDTH 适配下屏幕中心恒等于设计稿中心 (320, 480)）。
  * 因此直接子节点一律用 place() 换算，面板/行/格子的内部子节点用 UIKit.setPos()。
  */
 
@@ -1831,9 +1830,8 @@ import {
 /** 界面贴图路径（相对 Bundle game-assets 根目录，SpriteFrame 子资源） */
 export const UI_ASSET = {
     bgSpace: 'bg/bg_space/spriteFrame',
-    bgMap: 'bg/bg_map/spriteFrame',
+    bgPlanetMap: 'bg/bg_planet_map/spriteFrame',
     bgCodex: 'bg/bg_codex/spriteFrame',
-    bgBoard: 'bg/bg_board/spriteFrame',
     panel: 'ui/panel_frame/spriteFrame',
     panelWarm: 'ui/panel_warm/spriteFrame',
     panelDanger: 'ui/panel_danger/spriteFrame',
@@ -1847,10 +1845,10 @@ export const UI_ASSET = {
     iconAddTime: 'ui/icon_addtime/spriteFrame',
     iconAssist: 'ui/icon_assist/spriteFrame',
     iconO2: 'ui/icon_o2/spriteFrame',
-
-===== 第 36 页（每页 50 行源码；标记行不计入）=====
     iconSignal: 'ui/icon_signal/spriteFrame',
     iconPause: 'ui/icon_pause/spriteFrame',
+
+===== 第 36 页（每页 50 行源码；标记行不计入）=====
     iconStarOn: 'ui/icon_star_on/spriteFrame',
     iconStarOff: 'ui/icon_star_off/spriteFrame',
     iconLock: 'ui/icon_lock/spriteFrame',
@@ -1863,6 +1861,8 @@ export const UI_ASSET = {
     storyHome: 'bg/bg_story_home/spriteFrame',
     threatAlien: 'fx/alien_stalker/spriteFrame',
     threatVignette: 'fx/threat_vignette/spriteFrame',
+    shipWreck: 'fx/ship_wreck/spriteFrame',
+    shipGlow: 'fx/ship_glow/spriteFrame',
 } as const;
 
 /** 九宫格面板 / 按钮的角尺寸，和生成脚本里的圆角保持一致 */

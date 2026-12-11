@@ -1,11 +1,10 @@
 /**
  * 营地主页（scripts/ui/HomeView.ts）
  *
- * 剧情化主页：背景是阿岚在棘原星的营地（圆窗外的异星夜空 + 工作台），
- * 上层放三块信息：顶部状态条（氧气 / 零件 / 信号）、当前章节卡、下一目标；
- * 主按钮「继续修船」直接进入下一关，底部是关卡 / 图鉴 / 设置三个入口。
+ * 顶部状态条吸顶、底部导航吸底，中间只放故事线索（阿岚的日志），
+ * 不显示章节进度、关卡编号之类的系统信息——那些留给关卡选择。
  *
- * 背景图按需加载、离开即释放：640×960 解码后约 2.4MB，不放进启动预加载。
+ * 背景是阿岚在棘原星的营地（圆窗外的异星夜空 + 工作台），按需加载、离开释放。
  */
 
 import {
@@ -18,7 +17,7 @@ import {
     warn,
 } from 'cc';
 import { ViewId } from '../core/EventBus';
-import { CHAPTERS, LEVELS_PER_CHAPTER } from '../config/levels';
+import { CHAPTERS, FIELD_LOGS } from '../config/levels';
 import { LEVELS } from '../core/levelgen';
 import { PARTS } from '../config/parts';
 import { STRINGS } from '../config/strings';
@@ -46,23 +45,28 @@ import {
 } from './ViewRouter';
 
 const CENTER_X = THEME.design.width / 2;
+/** 顶部状态条：贴近屏幕上沿 */
 const CHIP_WIDTH = 186;
-const CHIP_HEIGHT = 56;
-const CHIP_Y = 884;
-const CHIP_ICON = 30;
-const CHAPTER_CARD_Y = 736;
-const CHAPTER_CARD_WIDTH = THEME.design.width - THEME.spacing.lg * 2;
-const CHAPTER_CARD_HEIGHT = 188;
-const CARD_PADDING = THEME.spacing.md;
-const CARD_TEXT_WIDTH = CHAPTER_CARD_WIDTH - CARD_PADDING * 2;
-const OBJECTIVE_Y = 588;
-const CONTINUE_Y = 452;
-const CONTINUE_WIDTH = 380;
-const CONTINUE_HEIGHT = 96;
-const NAV_Y = 96;
-const NAV_WIDTH = 170;
-const NAV_HEIGHT = 70;
-const NAV_STEP = NAV_WIDTH + THEME.spacing.md;
+const CHIP_HEIGHT = 52;
+const CHIP_Y = THEME.design.height - CHIP_HEIGHT / 2 - 12;
+const CHIP_ICON = 28;
+/** 中间故事日志：只放线索，不放关卡信息 */
+const JOURNAL_WIDTH = THEME.design.width - THEME.spacing.lg * 2;
+const JOURNAL_HEIGHT = 210;
+const JOURNAL_Y = 400;
+const JOURNAL_PADDING = THEME.spacing.md;
+const JOURNAL_TEXT_WIDTH = JOURNAL_WIDTH - JOURNAL_PADDING * 2;
+const JOURNAL_TITLE_HEIGHT = THEME.fontSize.caption + THEME.spacing.xs;
+const JOURNAL_BODY_LINE = THEME.fontSize.caption + THEME.spacing.xs;
+const JOURNAL_LOG_LINE = THEME.fontSize.tiny + THEME.spacing.xs;
+/** 主按钮与底部导航 */
+const CONTINUE_Y = 214;
+const CONTINUE_WIDTH = 360;
+const CONTINUE_HEIGHT = 88;
+const NAV_Y = 58;
+const NAV_WIDTH = 172;
+const NAV_HEIGHT = 62;
+const NAV_STEP = NAV_WIDTH + THEME.spacing.sm;
 
 interface StatusChip {
     readonly label: Label;
@@ -75,11 +79,9 @@ export class HomeView implements View {
     private readonly router: ViewRouter;
     private readonly bgSprite: Sprite;
     private readonly chips: StatusChip[] = [];
-    private readonly chapterName: Label;
-    private readonly chapterTagline: Label;
-    private readonly chapterProgress: Label;
-    private readonly objective: Label;
-    private readonly continueButton: TextButton;
+    private readonly journalTitle: Label;
+    private readonly journalTagline: Label;
+    private readonly journalLogs: Label;
 
     private settings: SettingsView | null = null;
     /** 本界面自己加载的主页背景：离开时成对释放 */
@@ -95,67 +97,59 @@ export class HomeView implements View {
         const bgNode = createFullScreen('bgStoryHome', root);
         this.bgSprite = addSprite(bgNode, null);
 
-        // 顶部三块状态：氧气 / 零件 / 信号
+        // 顶部状态条：氧气 / 零件 / 信号，吸顶
         this.chips.push(this.createChip(root, CENTER_X - CHIP_WIDTH - THEME.spacing.sm, UI_ASSET.iconO2));
         this.chips.push(this.createChip(root, CENTER_X, UI_ASSET.iconAssist));
         this.chips.push(this.createChip(root, CENTER_X + CHIP_WIDTH + THEME.spacing.sm, UI_ASSET.iconSignal));
 
-        // 章节卡
-        const card = createNode('chapterCard', root);
-        setSize(card, CHAPTER_CARD_WIDTH, CHAPTER_CARD_HEIGHT);
-        place(card, CENTER_X, CHAPTER_CARD_Y);
-        addNineSliceSprite(card, services().assets.getSpriteFrame(UI_ASSET.panel), UI_PANEL_INSET, {
-            opacity: 214,
+        // 中间：阿岚的日志（故事线索）
+        const journal = createNode('journal', root);
+        setSize(journal, JOURNAL_WIDTH, JOURNAL_HEIGHT);
+        place(journal, CENTER_X, JOURNAL_Y);
+        addNineSliceSprite(journal, services().assets.getSpriteFrame(UI_ASSET.panel), UI_PANEL_INSET, {
+            opacity: 205,
         });
 
-        const cardTitle = createNode('chapterTitle', card);
-        this.chapterName = addLabel(cardTitle, '', {
-            fontSize: THEME.fontSize.heading,
+        const titleNode = createNode('journalTitle', journal);
+        this.journalTitle = addLabel(titleNode, '', {
+            fontSize: THEME.fontSize.caption,
             color: THEME.color.accent,
             bold: true,
-            hAlign: HorizontalTextAlignment.LEFT,
+            hAlign: HorizontalTextAlignment.CENTER,
             vAlign: VerticalTextAlignment.CENTER,
-            width: CARD_TEXT_WIDTH,
-            height: THEME.fontSize.heading + THEME.spacing.xs,
+            width: JOURNAL_TEXT_WIDTH,
+            height: JOURNAL_TITLE_HEIGHT,
         });
-        setPos(cardTitle, 0, CHAPTER_CARD_HEIGHT / 2 - CARD_PADDING - THEME.fontSize.heading / 2);
+        setPos(titleNode, 0, JOURNAL_HEIGHT / 2 - JOURNAL_PADDING - JOURNAL_TITLE_HEIGHT / 2);
 
-        const tagline = createNode('chapterTagline', card);
-        this.chapterTagline = addLabel(tagline, '', {
+        const taglineNode = createNode('journalTagline', journal);
+        this.journalTagline = addLabel(taglineNode, '', {
             fontSize: THEME.fontSize.caption,
-            color: THEME.color.textSecondary,
-            hAlign: HorizontalTextAlignment.LEFT,
-            vAlign: VerticalTextAlignment.TOP,
-            overflow: Overflow.CLAMP,
-            width: CARD_TEXT_WIDTH,
-            height: THEME.fontSize.caption * 2 + THEME.spacing.xs,
-        });
-        setPos(tagline, 0, CHAPTER_CARD_HEIGHT / 2 - CARD_PADDING - THEME.fontSize.heading - THEME.spacing.md);
-
-        const progress = createNode('chapterProgress', card);
-        this.chapterProgress = addLabel(progress, '', {
-            fontSize: THEME.fontSize.body,
             color: THEME.color.textPrimary,
-            hAlign: HorizontalTextAlignment.LEFT,
+            hAlign: HorizontalTextAlignment.CENTER,
             vAlign: VerticalTextAlignment.CENTER,
-            width: CARD_TEXT_WIDTH,
-            height: THEME.fontSize.body,
+            lineHeight: JOURNAL_BODY_LINE,
+            overflow: Overflow.CLAMP,
+            width: JOURNAL_TEXT_WIDTH,
+            height: JOURNAL_BODY_LINE * 2,
         });
-        setPos(progress, 0, -CHAPTER_CARD_HEIGHT / 2 + CARD_PADDING);
+        setPos(taglineNode, 0, 26);
 
-        // 下一目标
-        const objectiveNode = createNode('objective', root);
-        this.objective = addLabel(objectiveNode, '', {
+        const logsNode = createNode('journalLogs', journal);
+        this.journalLogs = addLabel(logsNode, '', {
             fontSize: THEME.fontSize.tiny,
             color: THEME.color.textSecondary,
             hAlign: HorizontalTextAlignment.CENTER,
             vAlign: VerticalTextAlignment.CENTER,
-            width: THEME.design.width,
-            height: THEME.fontSize.tiny + THEME.spacing.sm,
+            lineHeight: JOURNAL_LOG_LINE,
+            overflow: Overflow.CLAMP,
+            width: JOURNAL_TEXT_WIDTH,
+            height: JOURNAL_LOG_LINE * 2,
         });
-        place(objectiveNode, CENTER_X, OBJECTIVE_Y);
+        setPos(logsNode, 0, -44);
 
-        this.continueButton = new TextButton(
+        // 主按钮
+        const continueButton = new TextButton(
             root,
             STRINGS.home_continue,
             () => {
@@ -163,9 +157,9 @@ export class HomeView implements View {
             },
             { width: CONTINUE_WIDTH, height: CONTINUE_HEIGHT, fontSize: THEME.fontSize.heading, variant: 'primary' },
         );
-        this.continueButton.place(CENTER_X, CONTINUE_Y);
+        continueButton.place(CENTER_X, CONTINUE_Y);
 
-        // 底部导航
+        // 底部导航：吸底
         const navs: Array<{ text: string; handler: () => void }> = [
             { text: STRINGS.home_nav_levels, handler: () => this.router.show('levelSelect') },
             { text: STRINGS.home_nav_codex, handler: () => this.openCodex() },
@@ -213,28 +207,23 @@ export class HomeView implements View {
         this.node.destroy();
     }
 
-    /** 刷新状态条、章节卡与下一目标 */
+    /** 刷新状态条与日志：日志只讲剧情，不透露关卡进度 */
     private refresh(): void {
         const save = services().save.get();
-        const total = LEVELS.length;
-        const nextIndex = Math.min(Math.max(0, save.unlockedIndex), total - 1);
-        const next = LEVELS[nextIndex];
-        const chapter = CHAPTERS[next.chapterIndex];
-        const starsInChapter = countChapterStars(chapter.index, save.stars);
-        const clearedInChapter = countChapterCleared(chapter.index, save.stars);
-        const levelInChapter = next.index - chapter.index * LEVELS_PER_CHAPTER + 1;
+        const index = Math.min(Math.max(0, save.unlockedIndex), LEVELS.length - 1);
+        const chapter = CHAPTERS[LEVELS[index].chapterIndex];
+        const logStart = (chapter.index * 2) % FIELD_LOGS.length;
+        const day = chapter.index * 3 + 4;
 
         this.chips[0].label.string = `${STRINGS.home_o2} 63%`;
         this.chips[1].label.string = `${STRINGS.home_parts} ${save.codex.length}/${Object.keys(PARTS).length}`;
         this.chips[2].label.string = `${STRINGS.home_signal} ${chapter.index + 1}/${CHAPTERS.length}`;
 
-        this.chapterName.string = `第 ${chapter.index + 1} 章 · ${chapter.name}`;
-        this.chapterTagline.string = chapter.tagline;
-        this.chapterProgress.string =
-            `${clearedInChapter}/${LEVELS_PER_CHAPTER} 已完成 · 星章 ${starsInChapter}/${LEVELS_PER_CHAPTER * 3}`;
-
-        this.objective.string =
-            `${STRINGS.home_objective}：第 ${next.index + 1} 关（本章第 ${levelInChapter} 关）· ${next.title}`;
+        this.journalTitle.string = `阿岚的日志 · 第 ${day} 天`;
+        this.journalTagline.string = chapter.tagline;
+        const first = FIELD_LOGS[logStart];
+        const second = FIELD_LOGS[(logStart + 1) % FIELD_LOGS.length];
+        this.journalLogs.string = `${first}\n${second}`;
     }
 
     private enterNextLevel(): void {
@@ -326,32 +315,4 @@ export class HomeView implements View {
         setPos(labelNode, CHIP_ICON / 2 + THEME.spacing.xs, 0);
         return { label };
     }
-}
-
-function countChapterStars(chapterIndex: number, stars: Record<string, number>): number {
-    let total = 0;
-    const start = chapterIndex * LEVELS_PER_CHAPTER;
-    for (let i = start; i < start + LEVELS_PER_CHAPTER; i++) {
-        const level = LEVELS[i];
-        if (level === undefined) {
-            continue;
-        }
-        total += stars[level.id] ?? 0;
-    }
-    return total;
-}
-
-function countChapterCleared(chapterIndex: number, stars: Record<string, number>): number {
-    let total = 0;
-    const start = chapterIndex * LEVELS_PER_CHAPTER;
-    for (let i = start; i < start + LEVELS_PER_CHAPTER; i++) {
-        const level = LEVELS[i];
-        if (level === undefined) {
-            continue;
-        }
-        if ((stars[level.id] ?? 0) > 0) {
-            total += 1;
-        }
-    }
-    return total;
 }

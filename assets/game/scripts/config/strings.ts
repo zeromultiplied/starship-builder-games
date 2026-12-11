@@ -16,7 +16,6 @@ export const STRINGS: Record<string, string> = {
   home_nav_levels: '关卡',
   home_nav_codex: '图鉴',
   home_nav_settings: '设置',
-  home_objective: '下一目标',
   home_o2: '氧气',
   home_signal: '信号',
   home_parts: '零件',

@@ -22,3 +22,6 @@ node_modules/
 # WebStorm
 #//////////////////////////
 .idea/
+
+# 用户上传的参考图，不进仓库
+.uploads/

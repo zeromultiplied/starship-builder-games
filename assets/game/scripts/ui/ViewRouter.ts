@@ -47,9 +47,8 @@ import {
 /** 界面贴图路径（相对 Bundle game-assets 根目录，SpriteFrame 子资源） */
 export const UI_ASSET = {
     bgSpace: 'bg/bg_space/spriteFrame',
-    bgMap: 'bg/bg_map/spriteFrame',
+    bgPlanetMap: 'bg/bg_planet_map/spriteFrame',
     bgCodex: 'bg/bg_codex/spriteFrame',
-    bgBoard: 'bg/bg_board/spriteFrame',
     panel: 'ui/panel_frame/spriteFrame',
     panelWarm: 'ui/panel_warm/spriteFrame',
     panelDanger: 'ui/panel_danger/spriteFrame',
@@ -77,6 +76,8 @@ export const UI_ASSET = {
     storyHome: 'bg/bg_story_home/spriteFrame',
     threatAlien: 'fx/alien_stalker/spriteFrame',
     threatVignette: 'fx/threat_vignette/spriteFrame',
+    shipWreck: 'fx/ship_wreck/spriteFrame',
+    shipGlow: 'fx/ship_glow/spriteFrame',
 } as const;
 
 /** 九宫格面板 / 按钮的角尺寸，和生成脚本里的圆角保持一致 */
