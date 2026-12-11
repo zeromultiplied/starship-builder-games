@@ -40,6 +40,7 @@ const SFX_IDS: Record<SfxId, 1> = {
     fail: 1,
     takeoff: 1,
     engine: 1,
+    threat: 1,
 };
 
 const AUDIO_PATHS: string[] = [
@@ -49,9 +50,9 @@ const AUDIO_PATHS: string[] = [
 
 const SPRITE_PATHS: string[] = [
     UI_ASSET.bgSpace,
-    UI_ASSET.bgMap,
 
 ===== 第 2 页（每页 50 行源码；标记行不计入）=====
+    UI_ASSET.bgMap,
     UI_ASSET.bgCodex,
     UI_ASSET.bgBoard,
     UI_ASSET.panel,
@@ -66,7 +67,8 @@ const SPRITE_PATHS: string[] = [
     UI_ASSET.iconHint,
     UI_ASSET.iconAddTime,
     UI_ASSET.iconAssist,
-    UI_ASSET.iconSkip,
+    UI_ASSET.iconO2,
+    UI_ASSET.iconSignal,
     UI_ASSET.iconPause,
     UI_ASSET.iconStarOn,
     UI_ASSET.iconStarOff,
@@ -77,6 +79,8 @@ const SPRITE_PATHS: string[] = [
     UI_ASSET.iconClose,
     UI_ASSET.storyOpen,
     UI_ASSET.storyEnd,
+    UI_ASSET.threatAlien,
+    UI_ASSET.threatVignette,
     ...SYSTEM_ORDER.map((id) => systemEmblem(id)),
     FX.place.path,
     FX.wrong.path,
@@ -98,12 +102,12 @@ export function startApp(uiRoot: Node, bgLayer: Node, dragLayer: Node): void {
         if (viewsReady) {
             return;
         }
+
+===== 第 3 页（每页 50 行源码；标记行不计入）=====
         viewsReady = true;
         router.register(new HomeView(uiRoot, router));
         router.register(new LevelSelectView(uiRoot, router));
         router.register(new GameView(uiRoot, dragLayer, router));
-
-===== 第 3 页（每页 50 行源码；标记行不计入）=====
         router.register(new CodexView(uiRoot, router));
     };
     router.register(
@@ -152,12 +156,12 @@ async function loadAssets(
 // ===== 文件: assets/game/scripts/core/AssetService.ts =====
 /**
  * 资源服务（scripts/core/AssetService.ts）
+
+===== 第 4 页（每页 50 行源码；标记行不计入）=====
  *
  * 统一管理 Bundle `game-assets` 的加载与引用计数。
  * 所有权约定：缓存里的每条路径恰好持有一份引用（一次 addRef 对应一次 decRef）。
  * 只用 addRef / decRef，绝不使用 releaseAsset / releaseAll 之类的强制释放。
-
-===== 第 4 页（每页 50 行源码；标记行不计入）=====
  */
 
 import {
@@ -204,12 +208,12 @@ export class AssetService {
                     if (bundle === null || bundle === undefined) {
                         const reason = err instanceof Error ? err.message : String(err);
                         reject(new Error(`[AssetService] Bundle "${BUNDLE_NAME}" 加载失败：${reason}`));
+
+===== 第 5 页（每页 50 行源码；标记行不计入）=====
                         return;
                     }
                     this.bundle = bundle;
                     onProgress(1);
-
-===== 第 5 页（每页 50 行源码；标记行不计入）=====
                     resolve();
                 },
             );
@@ -257,11 +261,11 @@ export class AssetService {
                 resolve();
             };
 
+===== 第 6 页（每页 50 行源码；标记行不计入）=====
+
             const onLoaded = (
                 path: string,
                 err: Error | null,
-
-===== 第 6 页（每页 50 行源码；标记行不计入）=====
                 asset: Asset | null,
                 source: Asset | null,
             ): void => {
@@ -308,12 +312,12 @@ export class AssetService {
         const asset = this.cache.get(path);
         if (asset === undefined || !(asset instanceof AudioClip) || !isValid(asset)) {
             return null;
+
+===== 第 7 页（每页 50 行源码；标记行不计入）=====
         }
         return asset;
     }
 
-
-===== 第 7 页（每页 50 行源码；标记行不计入）=====
     /** 从已缓存的大图上裁一块做 SpriteFrame（剧情插画复用关卡背景，不再单独出图） */
     cropFrame(
         path: string,
@@ -360,12 +364,12 @@ export class AssetService {
             // 批次已被后续 preload 取代，或同路径已有所有权：丢弃结果并归还本次引用
             if (source !== null) {
                 source.decRef();
+
+===== 第 8 页（每页 50 行源码；标记行不计入）=====
             }
             asset.decRef();
             return;
         }
-
-===== 第 8 页（每页 50 行源码；标记行不计入）=====
         if (source !== null) {
             this.sources.set(path, source);
         }
@@ -399,7 +403,8 @@ export type SfxId =
     | 'win'
     | 'fail'
     | 'takeoff'
-    | 'engine';
+    | 'engine'
+    | 'threat';
 
 const ROOT_NAME = 'AudioRoot';
 const SFX_POOL_SIZE = 4;
@@ -413,13 +418,13 @@ function clamp01(value: number): number {
 }
 
 export class AudioService {
+
+===== 第 9 页（每页 50 行源码；标记行不计入）=====
     private root: Node | null = null;
     private bgm: AudioSource | null = null;
     private readonly sfxPool: AudioSource[] = [];
     private sfxCursor = 0;
     private readonly warnedPaths = new Set<string>();
-
-===== 第 9 页（每页 50 行源码；标记行不计入）=====
     private settings: SettingsData = { bgm: true, sfx: true, vibrate: true, volume: 1 };
 
     init(): void {
@@ -465,13 +470,13 @@ export class AudioService {
 
         const path = SFX_PATH_PREFIX + id;
         const clip = services().assets.getAudioClip(path);
+
+===== 第 10 页（每页 50 行源码；标记行不计入）=====
         if (clip === null) {
             this.warnMissing(path);
             return;
         }
 
-
-===== 第 10 页（每页 50 行源码；标记行不计入）=====
         const pool = this.sfxPool;
         const source = pool[this.sfxCursor];
         this.sfxCursor = (this.sfxCursor + 1) % pool.length;
@@ -517,13 +522,13 @@ export class AudioService {
     }
 
     applySettings(s: SettingsData): void {
+
+===== 第 11 页（每页 50 行源码；标记行不计入）=====
         this.settings = {
             bgm: s.bgm,
             sfx: s.sfx,
             vibrate: s.vibrate,
             volume: clamp01(s.volume),
-
-===== 第 11 页（每页 50 行源码；标记行不计入）=====
         };
         this.applyVolume();
 
@@ -571,13 +576,13 @@ export interface GameEvents {
     'assets:progress': { progress: number };
     'assets:ready': {};
     'assets:error': { message: string };
+
+===== 第 12 页（每页 50 行源码；标记行不计入）=====
     'codex:unlocked': { partId: string };
 }
 
 export type ViewId = 'loading' | 'home' | 'levelSelect' | 'game' | 'codex';
 
-
-===== 第 12 页（每页 50 行源码；标记行不计入）=====
 const emitter = new EventTarget();
 
 export const bus: {
@@ -625,13 +630,13 @@ export class GameRoot extends Component {
     onLoad(): void {
         view.setDesignResolutionSize(
             THEME.design.width,
+
+===== 第 13 页（每页 50 行源码；标记行不计入）=====
             THEME.design.height,
             ResolutionPolicy.FIXED_WIDTH,
         );
     }
 
-
-===== 第 13 页（每页 50 行源码；标记行不计入）=====
     start(): void {
         const canvas = this.resolveCanvas();
 
@@ -657,6 +662,223 @@ export class GameRoot extends Component {
     }
 }
 
+// ===== 文件: assets/game/scripts/core/levelgen.ts =====
+/**
+ * 关卡生成器（scripts/core/levelgen.ts）
+ *
+ * 纯逻辑，禁止 import 'cc'：可脱离编辑器在 Node 里直接跑（tools/test-rules.ps1 覆盖）。
+ *
+ * 10 章 × 24 关 = 240 关全部在这里生成。同一关号永远得到同一份计划：
+ * 随机源是「关卡序号派生的种子 + mulberry32」，不依赖 Math.random，
+ * 因此可以复现、可以单测，也不会因为设备不同而出现两种关卡。
+ *
+ * 每关的构成：
+ *   - 章节：决定背景、故事与难度档位；
+ *   - 系统：章节内按 8 个系统轮转，每个系统连续 3 关（外层 / 内舱 / 核心）；
+ *   - 零件：从该系统的 10 件零件池里按难度抽取 6~10 件，尺寸档位天然错开；
+ *   - 数值：限时、星级阈值、放错扣时、槽位容差、托盘散乱、威胁强度随章节递增。
+ *
+ * 前 8 关走「旧版兼容」分支：零件、限时、星级与旧存档完全一致。
+ */
+
+import {
+  CHAPTERS,
+  FIELD_LOGS,
+
+===== 第 14 页（每页 50 行源码；标记行不计入）=====
+  LEVEL_TIERS,
+  LEVELS_PER_CHAPTER,
+  LEGACY_LEVEL_COUNT,
+  LevelDef,
+  SYSTEM_STORY,
+  TOTAL_LEVELS,
+  legacyLevel,
+  levelId,
+} from '../config/levels';
+import { PARTS } from '../config/parts';
+import { SYSTEM_ORDER, SYSTEMS, buildSlots } from '../config/ship';
+
+/** 限时基准（秒） */
+const TIME_BASE = 66;
+/** 每推进一章减少的秒数 */
+const TIME_PER_CHAPTER = 2.2;
+/** 章内每推进一层减少的秒数 */
+const TIME_PER_TIER = 0.25;
+/** 限时下限 */
+const TIME_MIN = 34;
+/** 三星阈值占限时的比例 */
+const STAR3_RATIO = 0.42;
+/** 二星阈值占限时的比例 */
+const STAR2_RATIO = 0.2;
+
+/** 槽位容差基准（越大越容易放） */
+const TOLERANCE_BASE = 1.14;
+/** 每推进一章收紧的容差 */
+const TOLERANCE_PER_CHAPTER = 0.009;
+/** 章内每推进一层收紧的容差 */
+const TOLERANCE_PER_TIER = 0.0008;
+/** 容差下限：再小就几乎放不进去 */
+const TOLERANCE_MIN = 1.06;
+
+/** 放错扣时基准（秒） */
+const WRONG_BASE = 2;
+/** 每几章增加 1 秒扣时 */
+const WRONG_CHAPTER_STEP = 3;
+
+/** 托盘散乱基准与每章增量 */
+const SCATTER_BASE = 0.18;
+const SCATTER_PER_CHAPTER = 0.085;
+
+/** 威胁强度基准与每章增量 */
+const THREAT_BASE = 0.08;
+const THREAT_PER_CHAPTER = 0.1;
+
+/** 每隔多少关穿插一次野外日志 */
+const FIELD_LOG_EVERY = 7;
+
+
+===== 第 15 页（每页 50 行源码；标记行不计入）=====
+/** 确定性随机数：mulberry32 */
+export function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return (): number => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 关卡序号 → 随机种子（乘一个奇数常量打散相邻关号） */
+function seedFor(index: number): number {
+  return ((index + 1) * 2654435761) >>> 0;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** 本关零件数：随章节与层数从 6 涨到 10 */
+function partCountFor(chapterIndex: number, tier: number): number {
+  const chapterProgress = chapterIndex / Math.max(1, CHAPTERS.length - 1);
+  const tierProgress = tier / Math.max(1, LEVELS_PER_CHAPTER - 1);
+  const progress = chapterProgress * 0.55 + tierProgress * 0.45;
+  return 6 + Math.min(4, Math.round(4 * progress));
+}
+
+/** 从系统零件池抽取本关零件：件数越多，整体尺寸越小（难度越高） */
+function pickParts(systemId: string, count: number, rand: () => number): string[] {
+  const system = SYSTEMS[systemId];
+  if (system === undefined) {
+    return [];
+  }
+  const pool = system.parts.slice().sort((a, b) => {
+    const sizeA = PARTS[a] === undefined ? 0 : PARTS[a].size;
+    const sizeB = PARTS[b] === undefined ? 0 : PARTS[b].size;
+    return sizeB - sizeA;
+  });
+  const take = clamp(count, 6, Math.min(10, pool.length));
+  const offset = Math.max(0, pool.length - take);
+  const candidates = pool.slice(offset);
+  // Fisher-Yates：直接内联，避免 levelgen 依赖 rules（保持模块单向）
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const current = candidates[i];
+    candidates[i] = candidates[j];
+    candidates[j] = current;
+  }
+
+===== 第 16 页（每页 50 行源码；标记行不计入）=====
+  return candidates;
+}
+
+/** 生成单个关卡（index 从 0 起） */
+export function generateLevel(index: number): LevelDef {
+  if (index < LEGACY_LEVEL_COUNT) {
+    return legacyLevel(index);
+  }
+
+  const chapterIndex = Math.min(
+    CHAPTERS.length - 1,
+    Math.floor(index / LEVELS_PER_CHAPTER),
+  );
+  const chapter = CHAPTERS[chapterIndex];
+  const tier = index - chapterIndex * LEVELS_PER_CHAPTER;
+  const rotation = chapter.rotation % SYSTEM_ORDER.length;
+  const systemId = SYSTEM_ORDER[(rotation + Math.floor(tier / 3)) % SYSTEM_ORDER.length];
+  const system = SYSTEMS[systemId];
+  const systemLabel = system === undefined ? systemId : system.name;
+
+  const rand = mulberry32(seedFor(index));
+  const count = partCountFor(chapterIndex, tier);
+  const partIds = pickParts(systemId, count, rand);
+  const tolerance = clamp(
+    TOLERANCE_BASE - chapterIndex * TOLERANCE_PER_CHAPTER - tier * TOLERANCE_PER_TIER,
+    TOLERANCE_MIN,
+    TOLERANCE_BASE,
+  );
+  const timeLimit = Math.max(
+    TIME_MIN,
+    Math.round(TIME_BASE - chapterIndex * TIME_PER_CHAPTER - tier * TIME_PER_TIER),
+  );
+
+  const isChapterStart = tier === 0;
+  const isBoss = tier === LEVELS_PER_CHAPTER - 1;
+  let story: string;
+  if (isChapterStart) {
+    story = chapter.story;
+  } else if (isBoss) {
+    story = chapter.bossStory;
+  } else if (index % FIELD_LOG_EVERY === 3) {
+    story = FIELD_LOGS[Math.floor(rand() * FIELD_LOGS.length)];
+  } else {
+    story = SYSTEM_STORY[systemId] ?? chapter.tagline;
+  }
+
+  return {
+    id: levelId(index),
+    index,
+    chapterId: chapter.id,
+
+===== 第 17 页（每页 50 行源码；标记行不计入）=====
+    chapterIndex,
+    systemId,
+    title: `${systemLabel} · ${LEVEL_TIERS[tier % LEVEL_TIERS.length]}`,
+    partIds,
+    slots: buildSlots(systemId, partIds, tolerance),
+    timeLimit,
+    star3: Math.round(timeLimit * STAR3_RATIO),
+    star2: Math.round(timeLimit * STAR2_RATIO),
+    reviveLimit: 1,
+    showMask: false,
+    maskOpacity: 0,
+    wrongPlacement: 'bounce',
+    wrongPenalty: WRONG_BASE + Math.floor(chapterIndex / WRONG_CHAPTER_STEP),
+    slotTolerance: tolerance,
+    scatter: Math.min(1, SCATTER_BASE + chapterIndex * SCATTER_PER_CHAPTER),
+    threat: Math.min(1, THREAT_BASE + chapterIndex * THREAT_PER_CHAPTER),
+    story,
+    isChapterStart,
+    isBoss,
+  };
+}
+
+/** 全部 240 关（模块加载时一次性生成，纯数据、无副作用） */
+export const LEVELS: LevelDef[] = Array.from({ length: TOTAL_LEVELS }, (_, index) =>
+  generateLevel(index),
+);
+
+/** 按序号取关卡，越界返回 undefined */
+export function levelAt(index: number): LevelDef | undefined {
+  return LEVELS[index];
+}
+
+/** 按 id 取关卡，找不到返回 undefined */
+export function levelById(id: string): LevelDef | undefined {
+  return LEVELS.find((level) => level.id === id);
+}
+
 // ===== 文件: assets/game/scripts/core/PlatformAdapter.ts =====
 /**
  * 平台适配层（scripts/core/PlatformAdapter.ts）
@@ -673,6 +895,8 @@ interface MiniGameApi {
 
 type MiniGameName = 'wx' | 'tt';
 
+===== 第 18 页（每页 50 行源码；标记行不计入）=====
+
 function readPlatformApi(name: MiniGameName): MiniGameApi | null {
     const holder = globalThis as unknown as Record<string, unknown>;
     const value = holder[name];
@@ -684,8 +908,6 @@ function readPlatformApi(name: MiniGameName): MiniGameApi | null {
 
 export class PlatformAdapter {
     isMiniGame(): boolean {
-
-===== 第 14 页（每页 50 行源码；标记行不计入）=====
         return this.resolveApi() !== null;
     }
 
@@ -724,6 +946,8 @@ export class PlatformAdapter {
     private resolveApi(): MiniGameApi | null {
         return readPlatformApi('wx') ?? readPlatformApi('tt');
     }
+
+===== 第 19 页（每页 50 行源码；标记行不计入）=====
 }
 
 // ===== 文件: assets/game/scripts/core/rules.ts =====
@@ -738,8 +962,6 @@ export class PlatformAdapter {
  * 本文件必须能在 Node 里直接跑，单测见 tools/rules.test.ts。
  * 数值不在这里写死：连击步长、奖励秒数、扣时秒数由 LevelController 顶部的
  * 具名常量当参数传进来，保证同一个数值只有一个来源。
-
-===== 第 15 页（每页 50 行源码；标记行不计入）=====
  */
 
 /** 放置裁决：没落在槽位上就没有对错，其余只有「锁定」与「放错」两种 */
@@ -778,6 +1000,8 @@ export function starsFor(remaining: number, star3: number, star2: number): numbe
         return 2;
     }
     return 1;
+
+===== 第 20 页（每页 50 行源码；标记行不计入）=====
 }
 
 /** 放错扣时：结果不小于 0（扣光由调用方判失败） */
@@ -790,8 +1014,6 @@ export function applyWrongPenalty(remaining: number, penalty: number): number {
  * 均分间距要扣掉最宽零件的半宽之和，否则两端的零件会溢出托盘；
  * 上限是 maxGap（最宽零件 + 一个间距），避免零件少时被拉得太散。
  */
-
-===== 第 16 页（每页 50 行源码；标记行不计入）=====
 export function trayLayout(
     count: number,
     trayWidth: number,
@@ -830,6 +1052,8 @@ export function judgePlacement(
 ): PlaceVerdict {
     if (slotPartId === null) {
         return 'none';
+
+===== 第 21 页（每页 50 行源码；标记行不计入）=====
     }
     if (slotOccupied) {
         return 'wrong';
@@ -844,8 +1068,6 @@ export function judgePlacement(
  * 存储介质统一为 sys.localStorage（小游戏平台由引擎适配层提供，不直接调平台 API）。
  * 读取全程容错：存档不存在、JSON 损坏、字段缺失或类型不对，一律回退到默认值，绝不抛异常。
  */
-
-===== 第 17 页（每页 50 行源码；标记行不计入）=====
 
 import { sys, warn } from 'cc';
 import { bus } from './EventBus';
@@ -872,7 +1094,7 @@ export interface SaveData {
 
 const SAVE_KEY = 'starship.v1.save';
 const CURRENT_VERSION = 1;
-const POWERUP_IDS: PowerupId[] = ['hint', 'addTime', 'assist', 'skip'];
+const POWERUP_IDS: PowerupId[] = ['hint', 'addTime', 'assist'];
 
 /**
  * 版本迁移钩子：key 为来源版本号，函数负责把 v(n) 数据迁到 v(n+1)。
@@ -884,6 +1106,8 @@ const MIGRATIONS: Record<number, (data: SaveData) => void> = {};
 interface LocalStorageLike {
     getItem(key: string): string | null;
     setItem(key: string, value: string): void;
+
+===== 第 22 页（每页 50 行源码；标记行不计入）=====
 }
 
 function isLocalStorageLike(value: unknown): value is LocalStorageLike {
@@ -896,8 +1120,6 @@ function isLocalStorageLike(value: unknown): value is LocalStorageLike {
 
 function resolveStorage(): LocalStorageLike | null {
     const raw: unknown = sys.localStorage;
-
-===== 第 18 页（每页 50 行源码；标记行不计入）=====
     return isLocalStorageLike(raw) ? raw : null;
 }
 
@@ -937,6 +1159,8 @@ function sanitize(raw: unknown): SaveData {
         data.version = Math.floor(version);
     }
 
+===== 第 23 页（每页 50 行源码；标记行不计入）=====
+
     const stars = raw['stars'];
     if (isRecord(stars)) {
         for (const levelId of Object.keys(stars)) {
@@ -948,8 +1172,6 @@ function sanitize(raw: unknown): SaveData {
     }
 
     const unlockedIndex = raw['unlockedIndex'];
-
-===== 第 19 页（每页 50 行源码；标记行不计入）=====
     if (typeof unlockedIndex === 'number' && Number.isFinite(unlockedIndex) && unlockedIndex >= 0) {
         data.unlockedIndex = Math.floor(unlockedIndex);
     }
@@ -988,6 +1210,8 @@ function sanitize(raw: unknown): SaveData {
         if (typeof vibrate === 'boolean') {
             data.settings.vibrate = vibrate;
         }
+
+===== 第 24 页（每页 50 行源码；标记行不计入）=====
         const volume = settings['volume'];
         if (typeof volume === 'number' && Number.isFinite(volume)) {
             data.settings.volume = clamp01(volume);
@@ -1000,8 +1224,6 @@ function sanitize(raw: unknown): SaveData {
 export class SaveService {
     private data: SaveData;
 
-
-===== 第 20 页（每页 50 行源码；标记行不计入）=====
     constructor() {
         this.data = this.load();
     }
@@ -1040,6 +1262,8 @@ export class SaveService {
             return createDefault();
         }
 
+
+===== 第 25 页（每页 50 行源码；标记行不计入）=====
         let parsed: unknown;
         try {
             parsed = JSON.parse(text);
@@ -1052,8 +1276,6 @@ export class SaveService {
         if (this.migrate(data)) {
             this.persistData(data);
         }
-
-===== 第 21 页（每页 50 行源码；标记行不计入）=====
         return data;
     }
 
@@ -1092,6 +1314,8 @@ export class SaveService {
         }
         try {
             storage.setItem(SAVE_KEY, JSON.stringify(data));
+
+===== 第 26 页（每页 50 行源码；标记行不计入）=====
         } catch (err) {
             warn('[SaveService] 写入存档失败', err);
         }
@@ -1106,8 +1330,6 @@ import { AudioService } from './AudioService';
 import { AdService } from '../game/AdService';
 
 export interface Services {
-
-===== 第 22 页（每页 50 行源码；标记行不计入）=====
     platform: PlatformAdapter;
     save: SaveService;
     assets: AssetService;
@@ -1148,6 +1370,8 @@ export function services(): Services {
 export interface LevelArt {
     /** Bundle 内的背景路径（SpriteFrame 子资源） */
     readonly bg: string;
+
+===== 第 27 页（每页 50 行源码；标记行不计入）=====
     /** 该关的主题色，用于地图分区高亮与图鉴徽章底色 */
     readonly accent: string;
 }
@@ -1160,8 +1384,6 @@ export const LEVEL_ART: Record<string, LevelArt> = {
     armor: { bg: 'bg/bg_armor/spriteFrame', accent: '#9AB0D8' },
     bridge: { bg: 'bg/bg_bridge/spriteFrame', accent: '#8A7BFF' },
     life: { bg: 'bg/bg_life/spriteFrame', accent: '#4BE38A' },
-
-===== 第 23 页（每页 50 行源码；标记行不计入）=====
     nav: { bg: 'bg/bg_nav/spriteFrame', accent: '#6AA8FF' },
 };
 
@@ -1202,6 +1424,8 @@ export const FX = {
     /** 零件放错：红色烟团 */
     wrong: {
         path: 'fx/fx_wrong/spriteFrame',
+
+===== 第 28 页（每页 50 行源码；标记行不计入）=====
         frameW: 56,
         frameH: 46,
         frames: 25,
@@ -1214,8 +1438,6 @@ export const FX = {
     win: {
         path: 'fx/fx_win/spriteFrame',
         frameW: 108,
-
-===== 第 24 页（每页 50 行源码；标记行不计入）=====
         frameH: 68,
         frames: 15,
         columns: 15,
@@ -1229,588 +1451,142 @@ export type FxId = keyof typeof FX;
 
 // ===== 文件: assets/game/scripts/config/levels.ts =====
 /**
- * 关卡表（scripts/config/levels.ts）
+ * 章节与关卡类型（scripts/config/levels.ts）
  *
  * 纯数据 + 类型，禁止 import 'cc'，禁止写逻辑代码。
  *
- * 如何新增一关：
- * 1. 在 LEVELS 里加一条配置：系统（systemId）、零件批（steps，本关固定 1 批 6 个）、
- *    限时（timeLimit）、星级阈值（star3 / star2）、复活次数（reviveLimit）、
- *    剪影显示（showMask / maskOpacity）、错放处理（wrongPlacement），
- *    故事文本（story），再在 LEVEL_ORDER 末尾补上新关卡的 id。
- *    只需要改配置，不需要修改任何逻辑代码。
- * 2. 确认本关用到的零件在 parts.ts 的 PARTS 里都有记录，且素材已按流水线处理过。
+ * 关卡不再逐关手写。10 章 × 24 关 = 240 关，全部由 core/levelgen.ts
+ * 按「章节 + 关卡序号」确定性生成：同一关号永远得到同一批零件、同一条布局，
+ * 但不同关号之间零件组合、数量、限时、容差、威胁强度都会变化。
  *
- * star3 / star2 是「剩余秒数阈值」：通关时剩余秒数 >= star3 得三星，
- * 剩余秒数 >= star2 得二星，否则一星（一星即完成）。
- *
- * 节奏约定：每关 6 个零件一次性全部投到托盘并打乱顺序，steps 里只留一批；
- * 槽位不再显示剪影（showMask 全关关闭），玩家只靠槽位框的大小推理，
- * 所以零件的显示尺寸档位（见 parts.ts 的 PART_SIZES）就是本关难度的主要来源：
- * 越靠后的关卡零件整体越小、框越紧，限时也越短。
+ * 想调节难度曲线，改本文件的 CHAPTERS 和 core/levelgen.ts 顶部的具名常量；
+ * 想加内容，往 CHAPTERS 里加一章，或在 parts.ts / ship.ts 里加零件。
  */
 
-/** 零件批：一次性投放到托盘的全部零件 */
-export interface LevelStep {
-  partIds: string[];
-}
+import { buildSlots, SYSTEM_ORDER, SYSTEMS, SlotDef } from './ship';
 
-/** 关卡定义 */
+/** 关卡内层级的名字：每章 24 关 = 8 个系统 × 3 层 */
+export const LEVEL_TIERS: readonly string[] = ['外层', '内舱', '核心'];
+
+/** 每章关卡数（= 8 系统 × 3 层） */
+export const LEVELS_PER_CHAPTER = 24;
+
+/** 关卡定义（生成结果，不是手写表） */
 export interface LevelDef {
   id: string;
   index: number;
+  chapterId: string;
+  chapterIndex: number;
   systemId: string;
-  steps: LevelStep[];
+
+===== 第 29 页（每页 50 行源码；标记行不计入）=====
+  /** 供界面展示的短标题，例如「推进引擎 · 核心」 */
+  title: string;
+  /** 本关一次性投放的全部零件（已去重、已按难度选型） */
+  partIds: string[];
+  /** 本关槽位：由零件尺寸与容差推导 */
+  slots: SlotDef[];
   timeLimit: number;
+  /** 剩余秒数 >= star3 得三星 */
   star3: number;
+  /** 剩余秒数 >= star2 得两星 */
   star2: number;
   reviveLimit: number;
   showMask: boolean;
   maskOpacity: number;
   wrongPlacement: 'stay' | 'bounce';
-
-===== 第 25 页（每页 50 行源码；标记行不计入）=====
+  /** 放错一次扣减的秒数 */
+  wrongPenalty: number;
+  /** 槽位框相对零件尺寸的容差（越小越难放准） */
+  slotTolerance: number;
+  /** 托盘散乱程度 0~1：越大越容易挤成两行、带随机偏移 */
+  scatter: number;
+  /** 外星生物威胁强度 0~1：影响背景压迫感与紧迫阈值 */
+  threat: number;
   story: string;
+  /** 章节首关：进入时弹完整故事 */
+  isChapterStart: boolean;
+  /** 章节末关：Boss 关，故事与演出更重 */
+  isBoss: boolean;
 }
 
-/** 全部关卡，index 从 0 起 */
-export const LEVELS: LevelDef[] = [
-  {
-    id: 'level_1',
-    index: 0,
-    systemId: 'hull',
-    steps: [
-      { partIds: ['keel_beam', 'bow_cone', 'stern_block', 'rib_frame', 'hull_plate', 'hull_rivet'] },
-    ],
-    timeLimit: 60,
-    star3: 27,
-    star2: 13,
-    reviveLimit: 1,
-    showMask: false,
-    maskOpacity: 0,
-    wrongPlacement: 'bounce',
-    story: '飞船坠落在这颗陌生星球。龙骨断裂，船体千疮百孔，先把它扶正。',
-  },
-  {
-    id: 'level_2',
-    index: 1,
-    systemId: 'engine',
-    steps: [
-      { partIds: ['engine_mount', 'engine_core', 'turbine', 'fuel_pipe', 'nozzle', 'exhaust_ring'] },
-    ],
-    timeLimit: 55,
-    star3: 24,
-    star2: 12,
-    reviveLimit: 1,
-    showMask: false,
-    maskOpacity: 0,
-    wrongPlacement: 'bounce',
-    story: '引擎熄火已久。重新点燃它，我们才有离开这里的可能。',
-  },
-  {
-    id: 'level_3',
-    index: 2,
-    systemId: 'cabin',
-    steps: [
-      { partIds: ['cabin_panel', 'window_frame', 'porthole', 'hatch_door', 'airlock_seal', 'ladder'] },
-    ],
-    timeLimit: 50,
-    star3: 22,
-    star2: 11,
-    reviveLimit: 1,
-    showMask: false,
-    maskOpacity: 0,
-
-===== 第 26 页（每页 50 行源码；标记行不计入）=====
-    wrongPlacement: 'bounce',
-    story: '舱门变形，舷窗碎裂。给船员一个能呼吸的空间。',
-  },
-  {
-    id: 'level_4',
-    index: 3,
-    systemId: 'fuel',
-    steps: [
-      { partIds: ['fuel_tank', 'fuel_valve', 'fuel_pump', 'pressure_gauge', 'coolant_pipe', 'fuel_cap'] },
-    ],
-    timeLimit: 46,
-    star3: 20,
-    star2: 10,
-    reviveLimit: 1,
-    showMask: false,
-    maskOpacity: 0,
-    wrongPlacement: 'bounce',
-    story: '燃料泄漏了一路。封住每一个接口。',
-  },
-  {
-    id: 'level_5',
-    index: 4,
-    systemId: 'armor',
-    steps: [
-      { partIds: ['armor_plate', 'shield_emitter', 'bumper', 'heat_shield', 'armor_bolt', 'wing_fin'] },
-    ],
-    timeLimit: 43,
-    star3: 19,
-    star2: 9,
-    reviveLimit: 1,
-    showMask: false,
-    maskOpacity: 0,
-    wrongPlacement: 'bounce',
-    story: '大气层会撕裂裸露的船体。披上装甲。',
-  },
-  {
-    id: 'level_6',
-    index: 5,
-    systemId: 'bridge',
-    steps: [
-      { partIds: ['bridge_console', 'pilot_seat', 'monitor', 'control_lever', 'bridge_dome', 'antenna_mast'] },
-    ],
-    timeLimit: 40,
-    star3: 18,
-    star2: 9,
-    reviveLimit: 1,
-    showMask: false,
-    maskOpacity: 0,
-    wrongPlacement: 'bounce',
-    story: '舰桥一片漆黑。重新接上控制台，让飞船听你指挥。',
-
-===== 第 27 页（每页 50 行源码；标记行不计入）=====
-  },
-  {
-    id: 'level_7',
-    index: 6,
-    systemId: 'life',
-    steps: [
-      { partIds: ['oxygen_tank', 'air_filter', 'water_recycler', 'grow_light', 'med_pod', 'heater'] },
-    ],
-    timeLimit: 37,
-    star3: 16,
-    star2: 8,
-    reviveLimit: 1,
-    showMask: false,
-    maskOpacity: 0,
-    wrongPlacement: 'bounce',
-    story: '维生系统停摆。氧气、水、温暖，一样都不能少。',
-  },
-  {
-    id: 'level_8',
-    index: 7,
-    systemId: 'nav',
-    steps: [
-      { partIds: ['radar_dish', 'nav_gyro', 'star_map', 'radio_unit', 'beacon', 'thruster_rcs'] },
-    ],
-    timeLimit: 34,
-    star3: 15,
-    star2: 7,
-    reviveLimit: 1,
-    showMask: false,
-    maskOpacity: 0,
-    wrongPlacement: 'bounce',
-    story: '导航失灵，星图空白。找到回家的方向。',
-  },
-];
-
-/** 关卡解锁与展示顺序 */
-export const LEVEL_ORDER: string[] = [
-  'level_1',
-  'level_2',
-  'level_3',
-  'level_4',
-  'level_5',
-  'level_6',
-  'level_7',
-  'level_8',
-];
-
-// ===== 文件: assets/game/scripts/config/parts.ts =====
-/**
- * 零件表（scripts/config/parts.ts）
- *
- * 纯数据 + 类型，禁止 import 'cc'，禁止写逻辑代码。
-
-===== 第 28 页（每页 50 行源码；标记行不计入）=====
- *
- * 如何新增一个零件：
- * 1. 把零件原图放到 assets/game/res/parts/，命名为 part_<id>.png
- * 2. 跑一次素材流水线：python tools/process_parts.py
- *    （产出 part_<id>.png 与纯色剪影 part_<id>_mask.png，校验不通过会报错退出）
- * 3. 在 PARTS 里加一条记录（id / name / systemId / desc / size），并在 PART_IDS
- *    末尾按图鉴顺序补上这个 id
- * 4. 在 ship.ts 对应系统的 slots 里加一个槽位（partId 指向这个零件）
- *    之后 levels.ts 的工序按槽位顺序取零件，记得同步检查
- *
- * 尺寸是玩法的一部分：零件按 size 真实显示，槽位框按 size 推导，
- * 因此「框装得下这么大的零件吗」就是玩家唯一的推理线索。
- * 同一关的 6 个零件的尺寸要拉开档位差异，越靠后的关卡整体越小。
- */
-
-/** 零件定义 */
-export interface PartDef {
+/** 章节定义 */
+export interface ChapterDef {
   id: string;
+  index: number;
   name: string;
-  systemId: string;
-  desc: string;
-  /** 实际显示边长（像素），托盘与装配板共用同一个值 */
-  size: number;
+  /** 一句话副标题，主页章节卡使用 */
+  tagline: string;
+  /** 章节开场故事（该章第 1 关弹出） */
+  story: string;
+  /** 章节末关故事 */
+  bossStory: string;
+  /** 该章复用哪一种关卡背景（bg/<id>），也是剧情插画的来源 */
+  regionSystemId: string;
+  /** 系统轮转起点：0 = 从 hull 开始，1 = 从 engine 开始…… */
+  rotation: number;
 }
 
-/** 零件显示边长基准（像素）：尺寸档位 p100 即 104 */
-export const PART_BASE_SIZE = 104;
-
-/**
- * 显示尺寸档位（像素）：key 表示相对基准的百分比，值即实际显示边长。
- * 全部档位集中在这里，零件只引用档位，不写裸数字。
- */
-export const PART_SIZES = {
-  p100: 104,
-  p95: 99,
-  p90: 94,
-  p85: 88,
-  p80: 83,
-  p75: 78,
-  p70: 73,
-  p65: 68,
-  p60: 62,
-  p55: 57,
-  p50: 52,
-} as const;
-
-/** 尺寸档位名 */
-export type PartSizeLevel = keyof typeof PART_SIZES;
-
-/** 全部零件，key = 零件 id；每关 6 个零件的档位见 levels.ts 说明 */
-
-===== 第 29 页（每页 50 行源码；标记行不计入）=====
-export const PARTS: Record<string, PartDef> = {
-  // ---- hull 龙骨与船体（第 1 关：p100 / p90 / p85 / p80 / p70 / p60）----
-  keel_beam: { id: 'keel_beam', name: '龙骨梁', systemId: 'hull', desc: '支撑整艘飞船的主梁', size: PART_SIZES.p100 },
-  bow_cone: { id: 'bow_cone', name: '船首锥', systemId: 'hull', desc: '顶在最前面破开气流', size: PART_SIZES.p90 },
-  stern_block: { id: 'stern_block', name: '船尾段', systemId: 'hull', desc: '收住船身的后半截', size: PART_SIZES.p85 },
-  rib_frame: { id: 'rib_frame', name: '肋框', systemId: 'hull', desc: '给船体撑出一圈骨架', size: PART_SIZES.p80 },
-  hull_plate: { id: 'hull_plate', name: '船体蒙皮', systemId: 'hull', desc: '盖住骨架的外层铁皮', size: PART_SIZES.p70 },
-  hull_rivet: { id: 'hull_rivet', name: '铆接板', systemId: 'hull', desc: '把蒙皮钉牢在骨架上', size: PART_SIZES.p60 },
-
-  // ---- engine 推进引擎（第 2 关：p100 / p90 / p80 / p75 / p65 / p55）----
-  engine_mount: { id: 'engine_mount', name: '引擎支架', systemId: 'engine', desc: '把引擎牢牢托在船尾', size: PART_SIZES.p100 },
-  engine_core: { id: 'engine_core', name: '引擎核心', systemId: 'engine', desc: '整艘飞船的动力心脏', size: PART_SIZES.p90 },
-  turbine: { id: 'turbine', name: '涡轮', systemId: 'engine', desc: '高速旋转把推力拉满', size: PART_SIZES.p80 },
-  fuel_pipe: { id: 'fuel_pipe', name: '燃料管', systemId: 'engine', desc: '给引擎源源不断送燃料', size: PART_SIZES.p75 },
-  nozzle: { id: 'nozzle', name: '喷口', systemId: 'engine', desc: '把燃气猛力喷向后方', size: PART_SIZES.p65 },
-  exhaust_ring: { id: 'exhaust_ring', name: '排气环', systemId: 'engine', desc: '稳住喷出的高温气流', size: PART_SIZES.p55 },
-
-  // ---- cabin 舷窗与舱门（第 3 关：p95 / p85 / p80 / p70 / p60 / p55）----
-  cabin_panel: { id: 'cabin_panel', name: '舱壁板', systemId: 'cabin', desc: '隔出一间间舱室的内墙', size: PART_SIZES.p95 },
-  window_frame: { id: 'window_frame', name: '窗框', systemId: 'cabin', desc: '把舷窗稳稳嵌进舱壁', size: PART_SIZES.p85 },
-  porthole: { id: 'porthole', name: '舷窗', systemId: 'cabin', desc: '看看外面星海的小窗', size: PART_SIZES.p80 },
-  hatch_door: { id: 'hatch_door', name: '舱门', systemId: 'cabin', desc: '船员进出的那扇门', size: PART_SIZES.p70 },
-  airlock_seal: { id: 'airlock_seal', name: '气密圈', systemId: 'cabin', desc: '堵住门缝不让空气跑掉', size: PART_SIZES.p60 },
-  ladder: { id: 'ladder', name: '舷梯', systemId: 'cabin', desc: '上下舱室踩的梯子', size: PART_SIZES.p55 },
-
-  // ---- fuel 燃料系统（第 4 关：p95 / p85 / p75 / p70 / p60 / p50）----
-  fuel_tank: { id: 'fuel_tank', name: '燃料罐', systemId: 'fuel', desc: '存着远航要用的燃料', size: PART_SIZES.p95 },
-  fuel_valve: { id: 'fuel_valve', name: '阀门', systemId: 'fuel', desc: '管住燃料的开关', size: PART_SIZES.p85 },
-  fuel_pump: { id: 'fuel_pump', name: '燃料泵', systemId: 'fuel', desc: '把燃料压进引擎里', size: PART_SIZES.p75 },
-  pressure_gauge: { id: 'pressure_gauge', name: '压力表', systemId: 'fuel', desc: '盯着管路里的压力', size: PART_SIZES.p70 },
-  coolant_pipe: { id: 'coolant_pipe', name: '冷却管', systemId: 'fuel', desc: '给发烫的管路降温', size: PART_SIZES.p60 },
-  fuel_cap: { id: 'fuel_cap', name: '加油口', systemId: 'fuel', desc: '补充燃料时的入口', size: PART_SIZES.p50 },
-
-  // ---- armor 装甲外壳（第 5 关：p90 / p80 / p75 / p65 / p60 / p50）----
-  armor_plate: { id: 'armor_plate', name: '装甲板', systemId: 'armor', desc: '挡下撞击的厚铁板', size: PART_SIZES.p90 },
-  shield_emitter: { id: 'shield_emitter', name: '护盾发生器', systemId: 'armor', desc: '撑起一层能量护盾', size: PART_SIZES.p80 },
-  bumper: { id: 'bumper', name: '缓冲块', systemId: 'armor', desc: '硬着陆时吸收冲击', size: PART_SIZES.p75 },
-  heat_shield: { id: 'heat_shield', name: '隔热罩', systemId: 'armor', desc: '挡住再入时的高温', size: PART_SIZES.p65 },
-  armor_bolt: { id: 'armor_bolt', name: '装甲螺栓', systemId: 'armor', desc: '把装甲拧紧在船体上', size: PART_SIZES.p60 },
-  wing_fin: { id: 'wing_fin', name: '尾翼', systemId: 'armor', desc: '让飞船飞得更稳', size: PART_SIZES.p50 },
-
-  // ---- bridge 舰桥（第 6 关：p90 / p80 / p70 / p65 / p55 / p50）----
-  bridge_console: { id: 'bridge_console', name: '控制台', systemId: 'bridge', desc: '舰桥上的全部开关', size: PART_SIZES.p90 },
-  pilot_seat: { id: 'pilot_seat', name: '驾驶座椅', systemId: 'bridge', desc: '驾驶员坐的位置', size: PART_SIZES.p80 },
-  monitor: { id: 'monitor', name: '显示屏', systemId: 'bridge', desc: '一眼看清飞船状态', size: PART_SIZES.p70 },
-  control_lever: { id: 'control_lever', name: '操纵杆', systemId: 'bridge', desc: '推拉之间控制航向', size: PART_SIZES.p65 },
-  bridge_dome: { id: 'bridge_dome', name: '舰桥穹顶', systemId: 'bridge', desc: '罩住舰桥的透明顶', size: PART_SIZES.p55 },
-  antenna_mast: { id: 'antenna_mast', name: '天线桅', systemId: 'bridge', desc: '把信号送向远方', size: PART_SIZES.p50 },
-
-  // ---- life 维生系统（第 7 关：p85 / p80 / p70 / p60 / p55 / p50）----
+/** 全部章节：10 章，每章 24 关，共 240 关 */
+export const CHAPTERS: ChapterDef[] = [
+  {
 
 ===== 第 30 页（每页 50 行源码；标记行不计入）=====
-  oxygen_tank: { id: 'oxygen_tank', name: '氧气罐', systemId: 'life', desc: '存着呼吸用的氧气', size: PART_SIZES.p85 },
-  air_filter: { id: 'air_filter', name: '空气滤芯', systemId: 'life', desc: '滤掉空气里的脏东西', size: PART_SIZES.p80 },
-  water_recycler: { id: 'water_recycler', name: '水循环器', systemId: 'life', desc: '把用过的水变干净', size: PART_SIZES.p70 },
-  grow_light: { id: 'grow_light', name: '植物灯', systemId: 'life', desc: '给小菜园补足光照', size: PART_SIZES.p60 },
-  med_pod: { id: 'med_pod', name: '医疗舱', systemId: 'life', desc: '受伤了就进来处理', size: PART_SIZES.p55 },
-  heater: { id: 'heater', name: '加热器', systemId: 'life', desc: '让舱里不再冷', size: PART_SIZES.p50 },
+    id: 'chapter_1',
+    index: 0,
+    name: '坠落荒原',
+    tagline: '归雁号断成八段，散落在荆棘丛生的荒原上。',
+    story:
+      '货运船「归雁号」被引力风暴撕开，坠落在未标注的棘原星。修船匠阿岚从残骸里爬出来，氧气只够撑三天。她必须把散落的船段一段段找回来。',
+    bossStory: '荒原尽头，兽群循着反应堆的余温围了上来。修好最后一段船体，营地才能撑过今晚。',
+    regionSystemId: 'hull',
+    rotation: 0,
+  },
+  {
+    id: 'chapter_2',
+    index: 1,
+    name: '熔火裂谷',
+    tagline: '引擎掉进裂谷，岩层还在不断开裂。',
+    story:
+      '引擎的残骸掉进了熔火裂谷。热浪烤得人睁不开眼，脚下的岩层还在不断开裂。阿岚把湿布绑在脸上，顺着冷却管一路往下爬。',
+    bossStory: '裂谷深处的熔岩兽被震动惊醒。修好引擎，用一次点火把它们逼退。',
+    regionSystemId: 'engine',
+    rotation: 1,
+  },
+  {
+    id: 'chapter_3',
+    index: 2,
+    name: '冰封峡谷',
+    tagline: '舱段冻在千年冰层里，连扳手都会粘手。',
+    story:
+      '生活舱冻在峡谷的冰层里，气温低到连扳手都会粘手。阿岚在冰壁上凿出一条窄道，把能拆的舱壁一块块运回营地。',
+    bossStory: '冰层下的影子开始移动。把舱壁封死，别让它们钻进营地。',
+    regionSystemId: 'cabin',
+    rotation: 2,
+  },
+  {
+    id: 'chapter_4',
+    index: 3,
+    name: '毒雾沼地',
+    tagline: '燃料罐陷进沼地，绿雾正在腐蚀船壳。',
+    story:
+      '燃料罐陷进毒雾沼地，绿色的雾正一点点腐蚀船壳。阿岚用湿泥封住滤芯，在能见度不足五步的雾里摸到了第一根管线。',
+    bossStory: '沼地里传来低沉的呼吸声。修好燃料系统，让净化塔转起来。',
+    regionSystemId: 'fuel',
+    rotation: 3,
+  },
+  {
+    id: 'chapter_5',
+    index: 4,
+    name: '碎星环带',
+    tagline: '装甲板像落叶一样漂在失重里。',
+    story:
+      '飞船被甩进小行星环带，装甲板像落叶一样漂在失重里。阿岚把自己拴在系绳上，一块一块把装甲拖回船身。',
 
-  // ---- nav 导航与通信（第 8 关：p85 / p75 / p65 / p60 / p55 / p50）----
-  radar_dish: { id: 'radar_dish', name: '雷达天线', systemId: 'nav', desc: '扫出前方的障碍物', size: PART_SIZES.p85 },
-  nav_gyro: { id: 'nav_gyro', name: '陀螺仪', systemId: 'nav', desc: '告诉飞船哪边是上', size: PART_SIZES.p75 },
-  star_map: { id: 'star_map', name: '星图仪', systemId: 'nav', desc: '标出回家的航线', size: PART_SIZES.p65 },
-  radio_unit: { id: 'radio_unit', name: '电台', systemId: 'nav', desc: '和外界通话的设备', size: PART_SIZES.p60 },
-  beacon: { id: 'beacon', name: '信标', systemId: 'nav', desc: '让搜救队找得到我们', size: PART_SIZES.p55 },
-  thruster_rcs: { id: 'thruster_rcs', name: '姿态推进器', systemId: 'nav', desc: '微调飞船的朝向', size: PART_SIZES.p50 },
-};
-
-/** 图鉴顺序：按系统解锁顺序、每个系统按槽位 1→6 顺序 */
-export const PART_IDS: string[] = [
-  'keel_beam', 'bow_cone', 'stern_block', 'rib_frame', 'hull_plate', 'hull_rivet',
-  'engine_mount', 'engine_core', 'turbine', 'fuel_pipe', 'nozzle', 'exhaust_ring',
-  'cabin_panel', 'window_frame', 'porthole', 'hatch_door', 'airlock_seal', 'ladder',
-  'fuel_tank', 'fuel_valve', 'fuel_pump', 'pressure_gauge', 'coolant_pipe', 'fuel_cap',
-  'armor_plate', 'shield_emitter', 'bumper', 'heat_shield', 'armor_bolt', 'wing_fin',
-  'bridge_console', 'pilot_seat', 'monitor', 'control_lever', 'bridge_dome', 'antenna_mast',
-  'oxygen_tank', 'air_filter', 'water_recycler', 'grow_light', 'med_pod', 'heater',
-  'radar_dish', 'nav_gyro', 'star_map', 'radio_unit', 'beacon', 'thruster_rcs',
-];
-
-/** 零件彩色贴图路径（相对 Bundle game-assets 根目录） */
-export function partSpritePath(id: string): string {
-  return `parts/part_${id}/spriteFrame`;
-}
-
-/** 零件纯色剪影路径（相对 Bundle game-assets 根目录） */
-export function partMaskPath(id: string): string {
-  return `parts/part_${id}_mask/spriteFrame`;
-}
-
-// ===== 文件: assets/game/scripts/config/ship.ts =====
-/**
- * 系统与槽位布局（scripts/config/ship.ts）
- *
- * 纯数据 + 类型，禁止 import 'cc'，禁止写逻辑代码。
- *
- * 每个系统一块独立装配板，板中心为坐标原点，3 列 × 2 行：
- *   槽位 1/2/3 在上排 y = 95，槽位 4/5/6 在下排 y = -95；x 依次为 -160 / 0 / 160。
- * 槽位 id 固定为 <systemId>_slot_1 … <systemId>_slot_6，partId 按槽位 1→6 对应零件表顺序。
- *
- * 槽位框（= 命中区）不再统一尺寸，而是由零件显示尺寸推导：
- *   框边长 = 零件显示边长 × SLOT_HIT_SCALE
- * 因此小零件配小框，玩家只能靠「框装得下这么大的零件吗」推理，同时也自然更难点准。
- */
-
-// ===== （中间部分省略；源程序总量 8364 行，仅提交前 30 页与后 30 页）=====
+// ===== （中间部分省略；源程序总量 9070 行，仅提交前 30 页与后 30 页）=====
 
 
 ===== 第 31 页（每页 50 行源码；标记行不计入）=====
-function illustrationSize(frame: SpriteFrame): IllustrationSize | null {
-    const source = frame.originalSize;
-    if (source.width <= 0 || source.height <= 0) {
-        return null;
-    }
-    const scale = Math.min(
-        ILLUSTRATION_MAX_WIDTH / source.width,
-        ILLUSTRATION_MAX_HEIGHT / source.height,
-    );
-    return { width: source.width * scale, height: source.height * scale };
-}
-
-export class StoryView {
-    private readonly root: Node;
-    private readonly onClose: () => void;
-    private closed = false;
-
-    constructor(
-        parent: Node,
-        systemId: string,
-        systemName: string,
-        story: string,
-        onClose: () => void,
-        cropped: SpriteFrame | null = null,
-    ) {
-        this.onClose = onClose;
-
-        // 插画优先用关卡背景裁出来的宽幅；没有就退回 story_open
-        const fallback = services().assets.getSpriteFrame(UI_ASSET.storyOpen);
-        const frame = cropped ?? fallback;
-        const illustration = frame === null ? null : illustrationSize(frame);
-        const illustrationHeight = illustration === null ? 0 : illustration.height;
-        const illustrationGap = illustration === null ? 0 : GAP;
-
-        const panelHeight =
-            PADDING * 2 +
-            illustrationHeight +
-            illustrationGap +
-            NAME_HEIGHT +
-            STORY_HEIGHT +
-            HINT_HEIGHT +
-            GAP * 2;
-
-        const popup = createPopupFrame('StoryView', parent, PANEL_WIDTH, panelHeight);
-        this.root = popup.root;
-
-        const stack = new VerticalStack(panelHeight, PADDING);
-
-        if (illustration !== null && frame !== null) {
-            const node = createNode('illustration', popup.panel);
-
-===== 第 32 页（每页 50 行源码；标记行不计入）=====
-            setSize(node, illustration.width, illustration.height);
-            addSprite(node, frame);
-            setPos(node, 0, stack.next(illustration.height, GAP));
-        }
-
-        const nameRow = createNode('nameRow', popup.panel);
-        setSize(nameRow, TEXT_WIDTH, NAME_HEIGHT);
-        const emblemNode = createNode('emblem', nameRow);
-        setSize(emblemNode, EMBLEM_SIZE, EMBLEM_SIZE);
-        addSprite(emblemNode, services().assets.getSpriteFrame(systemEmblem(systemId)));
-        setPos(emblemNode, -TEXT_WIDTH / 2 + EMBLEM_SIZE / 2, 0);
-        const name = createNode('systemName', nameRow);
-        addLabel(name, systemName, {
-            fontSize: THEME.fontSize.heading,
-            color: THEME.color.primary,
-            bold: true,
-            hAlign: HorizontalTextAlignment.LEFT,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: TEXT_WIDTH - EMBLEM_SIZE - THEME.spacing.lg,
-            height: NAME_HEIGHT,
-        });
-        setPos(name, 0, 0);
-        setPos(nameRow, 0, stack.next(NAME_HEIGHT, GAP));
-
-        // 故事文本：锚点放在顶边，行数变化时向下生长，不会挤动下面的提示
-        const text = createNode('story', popup.panel);
-        setAnchor(text, 0.5, 1);
-        setPos(text, 0, stack.next(STORY_HEIGHT, GAP) + STORY_HEIGHT / 2);
-        addLabel(text, story, {
-            fontSize: THEME.fontSize.body,
-            color: THEME.color.textPrimary,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.TOP,
-            overflow: Overflow.RESIZE_HEIGHT,
-            width: TEXT_WIDTH,
-            lineHeight: STORY_LINE_HEIGHT,
-        });
-
-        const hint = createNode('hint', popup.panel);
-        addLabel(hint, STRINGS.story_tap_continue, {
-            fontSize: THEME.fontSize.caption,
-            color: THEME.color.textSecondary,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: TEXT_WIDTH,
-            height: HINT_HEIGHT,
-        });
-        setPos(hint, 0, stack.next(HINT_HEIGHT, 0));
-
-        // 遮罩已吞掉 TOUCH_START，再监听 TOUCH_END 即「点击任意位置继续」
-
-===== 第 33 页（每页 50 行源码；标记行不计入）=====
-        popup.mask.on(Node.EventType.TOUCH_END, () => {
-            services().audio.playSfx('click');
-            this.close();
-        });
-    }
-
-    close(): void {
-        if (this.closed) {
-            return;
-        }
-        this.closed = true;
-        this.root.destroy();
-        this.onClose();
-    }
-}
-
-// ===== 文件: assets/game/scripts/ui/theme.ts =====
-import { Color } from 'cc';
-
-function hex(value: string): Color {
-    return Color.fromHEX(new Color(), value);
-}
-
-/**
- * 布局与视觉常量的唯一集中地。其他文件不得再出现布局魔法数字。
- * 坐标系：设计分辨率 640×960，原点在屏幕左下角，y 轴向上。
- */
-export const THEME = {
-    design: { width: 640, height: 960 },
-
-    color: {
-        bg: hex('#0B1026'),
-        panel: hex('#141C3D'),
-        panelDeep: hex('#0A1224'),
-        panelRaised: hex('#1B2A50'),
-        line: hex('#2A4570'),
-        primary: hex('#3FD6E0'),
-        primaryDeep: hex('#177F92'),
-        accent: hex('#FFB84D'),
-        accentDeep: hex('#8A5A18'),
-        gold: hex('#FFD98A'),
-        violet: hex('#8A7BFF'),
-        correct: hex('#4BE38A'),
-        wrong: hex('#FF5A6E'),
-        textPrimary: hex('#EAF2FF'),
-        textSecondary: hex('#8FA3C8'),
-        textDim: hex('#5E7296'),
-        shadow: hex('#050A18'),
-    },
-
-    fontSize: {
-        hero: 56,
-
-===== 第 34 页（每页 50 行源码；标记行不计入）=====
-        display: 48,
-        title: 36,
-        heading: 28,
-        body: 22,
-        caption: 18,
-        tiny: 14,
-        micro: 12,
-    },
-
-    radius: {
-        panel: 20,
-        button: 28,
-        slot: 14,
-        chip: 10,
-    },
-
-    spacing: {
-        xs: 8,
-        sm: 12,
-        md: 20,
-        lg: 32,
-        xl: 48,
-    },
-
-    hud: { x: 320, y: 912, width: 640, height: 96 },
-    board: { x: 320, y: 520, width: 560, height: 460 },
-    tray: { x: 320, y: 130, width: 600, height: 200 },
-    dragLayer: { x: 320, y: 480, width: 640, height: 960 },
-
-    /**
-     * 关卡选择的飞船进度图：分区自上而下排列，topHalf / bottomHalf 是分区主体上沿 / 下沿的半宽，
-     * 逐段变化拼出船形（船首尖顶 → 逐段加宽 → 带侧翼的最宽处 → 收窄的尾部）。
-     * tip 是分区顶部的船首尖顶高度，fin 是侧翼向外伸出的宽度，0 表示没有。
-     */
-    shipMap: {
-        sections: [
-            { systemId: 'hull', height: 90, topHalf: 70, bottomHalf: 120, tip: 44, fin: 0 },
-            { systemId: 'cabin', height: 78, topHalf: 120, bottomHalf: 150, tip: 0, fin: 0 },
-            { systemId: 'bridge', height: 78, topHalf: 150, bottomHalf: 176, tip: 0, fin: 0 },
-            { systemId: 'nav', height: 78, topHalf: 176, bottomHalf: 192, tip: 0, fin: 0 },
-            { systemId: 'armor', height: 88, topHalf: 192, bottomHalf: 200, tip: 0, fin: 40 },
-            { systemId: 'life', height: 78, topHalf: 200, bottomHalf: 190, tip: 0, fin: 0 },
-            { systemId: 'fuel', height: 78, topHalf: 190, bottomHalf: 160, tip: 0, fin: 0 },
-            { systemId: 'engine', height: 86, topHalf: 160, bottomHalf: 128, tip: 0, fin: 0 },
-        ],
-    },
-
-    // 3.8 的 Node 没有 zIndex，这里是 setSiblingIndex 用的层级顺序约定
-    zIndex: {
-        bg: 0,
-
-===== 第 35 页（每页 50 行源码；标记行不计入）=====
-        content: 10,
-        hud: 20,
-        popup: 100,
-        drag: 200,
-        toast: 300,
-    },
-};
-
-// ===== 文件: assets/game/scripts/ui/UIKit.ts =====
-import {
-    Button,
-    Color,
     Graphics,
     HorizontalTextAlignment,
     Label,
@@ -1851,8 +1627,6 @@ export function setSize(node: Node, w: number, h: number): void {
 
 export function setAnchor(node: Node, ax: number, ay: number): void {
     ui(node).setAnchorPoint(ax, ay);
-
-===== 第 36 页（每页 50 行源码；标记行不计入）=====
 }
 
 export function setPos(node: Node, x: number, y: number): void {
@@ -1863,6 +1637,8 @@ export function addSprite(
     node: Node,
     frame: SpriteFrame | null,
     opts?: { color?: Color; opacity?: number },
+
+===== 第 32 页（每页 50 行源码；标记行不计入）=====
 ): Sprite {
     const sprite = node.addComponent(Sprite);
     // CUSTOM 让 setSize 保持权威，否则赋值 spriteFrame 会把节点改成贴图尺寸
@@ -1903,8 +1679,6 @@ export function addLabel(
     node: Node,
     text: string,
     opts?: {
-
-===== 第 37 页（每页 50 行源码；标记行不计入）=====
         fontSize?: number;
         color?: Color;
         bold?: boolean;
@@ -1915,6 +1689,8 @@ export function addLabel(
         width?: number;
         height?: number;
     },
+
+===== 第 33 页（每页 50 行源码；标记行不计入）=====
 ): Label {
     const label = node.addComponent(Label);
     label.useSystemFont = true;
@@ -1955,8 +1731,6 @@ export function addRoundedRect(
 ): Graphics {
     setSize(node, w, h);
     const transform = ui(node);
-
-===== 第 38 页（每页 50 行源码；标记行不计入）=====
     // Graphics 的路径坐标以节点锚点为原点
     const x = -transform.anchorX * w;
     const y = -transform.anchorY * h;
@@ -1967,6 +1741,8 @@ export function addRoundedRect(
     graphics.roundRect(x, y, w, h, radius);
     graphics.fill();
     if (opts?.strokeColor) {
+
+===== 第 34 页（每页 50 行源码；标记行不计入）=====
         graphics.strokeColor = opts.strokeColor;
         graphics.lineWidth = opts.strokeWidth ?? 2;
         graphics.stroke();
@@ -2009,8 +1785,6 @@ export function bringToFront(node: Node): void {
  *
  * 契约 §9 的 View / ViewRouter 实现：register / show / current，切换时先 hide 再 show。
  *
-
-===== 第 39 页（每页 50 行源码；标记行不计入）=====
  * 受文件白名单限制（ui 目录只允许新增契约列出的文件），各 View 共用的布局与控件辅助
  * 也集中放在本文件，避免在 11 个 View 里重复同一段代码：
  *   - UI_ASSET：界面贴图路径表（App 用它预加载，View 用它取图）
@@ -2021,6 +1795,8 @@ export function bringToFront(node: Node): void {
  *   - VerticalStack：自上而下的排版游标
  *
  * 坐标约定：THEME 的坐标以设计稿 640×960 的左下角为原点；而 View 的根节点是铺满屏幕的层，
+
+===== 第 35 页（每页 50 行源码；标记行不计入）=====
  * 其局部原点在屏幕中心（FIXED_WIDTH 适配下屏幕中心恒等于设计稿中心 (320, 480)）。
  * 因此直接子节点一律用 place() 换算，面板/行/格子的内部子节点用 UIKit.setPos()。
  */
@@ -2061,8 +1837,6 @@ export const UI_ASSET = {
     panel: 'ui/panel_frame/spriteFrame',
     panelWarm: 'ui/panel_warm/spriteFrame',
     panelDanger: 'ui/panel_danger/spriteFrame',
-
-===== 第 40 页（每页 50 行源码；标记行不计入）=====
     btnPrimary: 'ui/btn_primary/spriteFrame',
     btnSecondary: 'ui/btn_secondary/spriteFrame',
     btnDanger: 'ui/btn_danger/spriteFrame',
@@ -2072,7 +1846,10 @@ export const UI_ASSET = {
     iconHint: 'ui/icon_hint/spriteFrame',
     iconAddTime: 'ui/icon_addtime/spriteFrame',
     iconAssist: 'ui/icon_assist/spriteFrame',
-    iconSkip: 'ui/icon_skip/spriteFrame',
+    iconO2: 'ui/icon_o2/spriteFrame',
+
+===== 第 36 页（每页 50 行源码；标记行不计入）=====
+    iconSignal: 'ui/icon_signal/spriteFrame',
     iconPause: 'ui/icon_pause/spriteFrame',
     iconStarOn: 'ui/icon_star_on/spriteFrame',
     iconStarOff: 'ui/icon_star_off/spriteFrame',
@@ -2083,6 +1860,9 @@ export const UI_ASSET = {
     iconClose: 'ui/icon_close/spriteFrame',
     storyOpen: 'story/story_open/spriteFrame',
     storyEnd: 'story/story_end/spriteFrame',
+    storyHome: 'bg/bg_story_home/spriteFrame',
+    threatAlien: 'fx/alien_stalker/spriteFrame',
+    threatVignette: 'fx/threat_vignette/spriteFrame',
 } as const;
 
 /** 九宫格面板 / 按钮的角尺寸，和生成脚本里的圆角保持一致 */
@@ -2113,14 +1893,14 @@ function variantFromColor(fill?: Color): ButtonVariant {
         return 'danger';
     }
     if (key === colorKey(THEME.color.primary) || key === colorKey(THEME.color.accent)) {
-
-===== 第 41 页（每页 50 行源码；标记行不计入）=====
         return 'primary';
     }
     return 'secondary';
 }
 
 /** 系统徽章贴图路径 */
+
+===== 第 37 页（每页 50 行源码；标记行不计入）=====
 export function systemEmblem(systemId: string): string {
     return `ui/emblem_${systemId}/spriteFrame`;
 }
@@ -2165,14 +1945,14 @@ export class ViewRouter {
     }
 
     show(id: ViewId, params?: unknown): void {
-
-===== 第 42 页（每页 50 行源码；标记行不计入）=====
         const next = this.views.get(id);
         if (next === undefined) {
             warn(`[ViewRouter] 未注册的 View：${id}`);
             return;
         }
         const previous = this.currentView;
+
+===== 第 38 页（每页 50 行源码；标记行不计入）=====
         if (previous !== null && previous !== next) {
             previous.hide();
         }
@@ -2217,14 +1997,14 @@ export function createFullScreen(name: string, parent: Node): Node {
 
 /**
  * 铺满屏幕的纯色块（背景底色、弹窗遮罩）。
-
-===== 第 43 页（每页 50 行源码；标记行不计入）=====
  * 按可见尺寸绘制并四周留出设计稿尺寸的余量：Graphics 不会跟随 Widget 拉伸，
  * 余量保证安全区偏移或超高屏时不会露边。
  */
 export function createScreenFill(
     name: string,
     parent: Node,
+
+===== 第 39 页（每页 50 行源码；标记行不计入）=====
     color: Color,
     opacity?: number,
 ): Node {
@@ -2269,14 +2049,14 @@ export function createPopupFrame(
     name: string,
     parent: Node,
     panelWidth: number,
-
-===== 第 44 页（每页 50 行源码；标记行不计入）=====
     panelHeight: number,
 ): PopupFrame {
     const root = createFullScreen(name, parent);
     const mask = createScreenFill('mask', root, THEME.color.bg, MASK_OPACITY);
     // 只有挂了触摸监听的节点才参与点击检测：空监听用来吞掉按下事件
     mask.on(Node.EventType.TOUCH_START, () => {
+
+===== 第 40 页（每页 50 行源码；标记行不计入）=====
         // 故意留空：遮罩只负责拦截
     });
 
@@ -2322,13 +2102,13 @@ export class TextButton {
     private readonly sprite: Sprite;
     private variant: ButtonVariant;
 
-===== 第 45 页（每页 50 行源码；标记行不计入）=====
-
     constructor(parent: Node, text: string, onClick: () => void, opts: TextButtonOptions) {
         const node = createNode('TextButton', parent);
         setSize(node, opts.width, opts.height);
         this.node = node;
         this.variant = opts.variant ?? variantFromColor(opts.fill);
+
+===== 第 41 页（每页 50 行源码；标记行不计入）=====
         this.sprite = addNineSliceSprite(
             node,
             services().assets.getSpriteFrame(BUTTON_PATH[this.variant]),
@@ -2374,13 +2154,13 @@ export class TextButton {
         this.label.color = textColor;
     }
 
-===== 第 46 页（每页 50 行源码；标记行不计入）=====
-
     private readonly handleArtReady = (): void => {
         this.applyArt();
     };
 
     private applyArt(): void {
+
+===== 第 42 页（每页 50 行源码；标记行不计入）=====
         this.sprite.spriteFrame = services().assets.getSpriteFrame(BUTTON_PATH[this.variant]);
     }
 }
@@ -2427,14 +2207,14 @@ function framesOf(id: FxId): SpriteFrame[] {
         return cached;
     }
     const def = FX[id];
-
-===== 第 47 页（每页 50 行源码；标记行不计入）=====
     const base = services().assets.getSpriteFrame(def.path);
     if (base === null) {
         return [];
     }
     const texture = base.texture as Texture2D | null;
     if (texture === null) {
+
+===== 第 43 页（每页 50 行源码；标记行不计入）=====
         return [];
     }
     texture.setFilters(Texture2D.Filter.NEAREST, Texture2D.Filter.NEAREST);
@@ -2479,14 +2259,14 @@ export class FxFlipbook extends Component {
         this.apply();
     }
 
-
-===== 第 48 页（每页 50 行源码；标记行不计入）=====
     update(dt: number): void {
         if (this.sprite === null || this.frames.length === 0) {
             return;
         }
         this.elapsed += dt;
         const step = 1 / this.fps;
+
+===== 第 44 页（每页 50 行源码；标记行不计入）=====
         while (this.elapsed >= step) {
             this.elapsed -= step;
             this.index += 1;
@@ -2531,8 +2311,6 @@ export function spawnFx(parent: Node, id: FxId, x: number, y: number,
     setPos(node, x, y);
     addSprite(node, frames[0]);
     const player = node.addComponent(FxFlipbook);
-
-===== 第 49 页（每页 50 行源码；标记行不计入）=====
     player.configure(frames, def.fps, def.loop);
     return player;
 }
@@ -2541,6 +2319,8 @@ export function spawnFx(parent: Node, id: FxId, x: number, y: number,
 /**
  * 屏幕震动（scripts/fx/ScreenShake.ts）
  *
+
+===== 第 45 页（每页 50 行源码；标记行不计入）=====
  * 对传入的根节点做小幅随机偏移的 tween，持续指定时长，结束后必定复位到原位。
  * 偏移量是相对原位的绝对坐标（tween 的 to 用绝对值），所以每一步都要加回原位。
  */
@@ -2585,14 +2365,14 @@ export class ScreenShake {
                 this.origin.x + randomOffset(),
                 this.origin.y + randomOffset(),
                 this.origin.z,
-
-===== 第 50 页（每页 50 行源码；标记行不计入）=====
             );
             chain.to(step, { position: target });
         }
         chain.call(() => {
             this.restore();
             if (onDone !== undefined) {
+
+===== 第 46 页（每页 50 行源码；标记行不计入）=====
                 onDone();
             }
         });
@@ -2639,14 +2419,14 @@ import {
     isValid,
     Label,
     Node,
-
-===== 第 51 页（每页 50 行源码；标记行不计入）=====
     Tween,
     tween,
     TweenEasing,
     UIOpacity,
     UITransform,
     Vec3,
+
+===== 第 47 页（每页 50 行源码；标记行不计入）=====
     VerticalTextAlignment,
 } from 'cc';
 import { services } from '../core/Services';
@@ -2691,14 +2471,14 @@ const FLAME_MID_SCALE = 0.68;
 const FLAME_CORE_SCALE = 0.36;
 /** 尾焰侧边曲线的控制点高度（相对尾焰高度） */
 const FLAME_CURVE_RATIO = 0.45;
-
-===== 第 52 页（每页 50 行源码；标记行不计入）=====
 /** 尾焰淡入时长 */
 const FLAME_FADE_IN = 0.25;
 /** 尾焰呼吸的半周期与高度起伏 */
 const FLAME_PULSE_INTERVAL = 0.14;
 const FLAME_PULSE_SCALE = 1.18;
 /** 尾焰抖动的单步时长、步数与水平幅度 */
+
+===== 第 48 页（每页 50 行源码；标记行不计入）=====
 const FLAME_JITTER_INTERVAL = 0.05;
 const FLAME_JITTER_STEPS = 6;
 const FLAME_JITTER_AMPLITUDE = THEME.spacing.xs / 2;
@@ -2743,14 +2523,14 @@ interface ContentState {
 interface Flame {
     readonly root: Node;
     readonly trail: Node;
-
-===== 第 53 页（每页 50 行源码；标记行不计入）=====
     readonly body: Node;
 }
 
 function randomBetween(min: number, max: number): number {
     return min + Math.random() * (max - min);
 }
+
+===== 第 49 页（每页 50 行源码；标记行不计入）=====
 
 function drawFlame(node: Node, scale: number, color: Color): void {
     const width = FLAME_WIDTH * scale;
@@ -2795,14 +2575,14 @@ export class TakeoffSequence {
         this.shake = new ScreenShake(host.stage);
     }
 
-
-===== 第 54 页（每页 50 行源码；标记行不计入）=====
     /** 简版：装配内容整体上移并淡出 */
     playShort(onDone: () => void): void {
         if (!this.begin(onDone)) {
             return;
         }
 
+
+===== 第 50 页（每页 50 行源码；标记行不计入）=====
         for (const state of this.content) {
             this.rise(state.node, state.origin, SHORT_DURATION, SHORT_RISE, SHORT_EASING);
             const opacity = this.ensureOpacity(state);
@@ -2847,14 +2627,14 @@ export class TakeoffSequence {
     }
 
     /** 复位：停掉全部 tween、销毁演出节点与拦截层、还原装配内容与震动根节点 */
-
-===== 第 55 页（每页 50 行源码；标记行不计入）=====
     reset(): void {
         this.running = false;
         this.onDone = null;
         this.destroyFx();
         this.removeBlocker();
         this.shake.stop();
+
+===== 第 51 页（每页 50 行源码；标记行不计入）=====
 
         for (const state of this.content) {
             if (!isValid(state.node)) {
@@ -2899,14 +2679,14 @@ export class TakeoffSequence {
         return node;
     }
 
-
-===== 第 56 页（每页 50 行源码；标记行不计入）=====
     private track(target: object): void {
         this.tweenTargets.push(target);
     }
 
     private rise(
         node: Node,
+
+===== 第 52 页（每页 50 行源码；标记行不计入）=====
         origin: Vec3,
         duration: number,
         distance: number,
@@ -2951,14 +2731,14 @@ export class TakeoffSequence {
         const node = this.countdownNode;
         node.active = true;
         Tween.stopAllByTarget(node);
-
-===== 第 57 页（每页 50 行源码；标记行不计入）=====
         node.setScale(COUNTDOWN_POP_SCALE, COUNTDOWN_POP_SCALE, 1);
         tween(node)
             .to(COUNTDOWN_STEP, { scale: new Vec3(1, 1, 1) }, { easing: 'quadOut' })
             .start();
     }
 
+
+===== 第 53 页（每页 50 行源码；标记行不计入）=====
     // ---------------------------------------------------------------- 点火
 
     private startIgnition(): void {
@@ -3003,14 +2783,14 @@ export class TakeoffSequence {
         const jitter = tween(body);
         for (let i = 0; i < FLAME_JITTER_STEPS; i++) {
             jitter.to(FLAME_JITTER_INTERVAL, {
-
-===== 第 58 页（每页 50 行源码；标记行不计入）=====
                 position: new Vec3(randomBetween(-FLAME_JITTER_AMPLITUDE, FLAME_JITTER_AMPLITUDE), 0, 0),
             });
         }
         jitter.union().repeatForever().start();
     }
 
+
+===== 第 54 页（每页 50 行源码；标记行不计入）=====
     // ---------------------------------------------------------------- 升空
 
     private startAscent(): void {
@@ -3055,14 +2835,14 @@ export class TakeoffSequence {
             graphics.fill();
 
             const x = randomBetween(-THEME.design.width / 2, THEME.design.width / 2);
-
-===== 第 59 页（每页 50 行源码；标记行不计入）=====
             const y = randomBetween(-THEME.design.height / 2, THEME.design.height / 2);
             const cycle = STAR_CYCLE * randomBetween(STAR_CYCLE_MIN, STAR_CYCLE_MIN + STAR_CYCLE_SPAN);
             this.track(star);
             tween(star)
                 .to(cycle, { position: new Vec3(x, y - STAR_TRAVEL, 0) })
                 .union()
+
+===== 第 55 页（每页 50 行源码；标记行不计入）=====
                 .repeatForever()
                 .start();
         }
@@ -3107,10 +2887,226 @@ export class TakeoffSequence {
         this.fxNodes.length = 0;
 
         this.countdownNode = null;
-
-===== 第 60 页（每页 50 行源码；标记行不计入）=====
         this.countdownLabel = null;
         this.flame = null;
+    }
+}
+
+// ===== 文件: assets/game/scripts/fx/ThreatLayer.ts =====
+/**
+ * 威胁层（scripts/fx/ThreatLayer.ts）
+
+===== 第 56 页（每页 50 行源码；标记行不计入）=====
+ *
+ * 叠在关卡背景与装配板之间的一层压迫感演出：
+ *   - 外星生物剪影随进度从画面两侧探出，越接近时限探得越多；
+ *   - 暗角随剩余时间收紧、变红；
+ *   - 进入紧迫状态时闪烁「暗潮逼近」警告，并播放一次低频威胁音效。
+ *
+ * 本层只读快照，不改玩法状态；创建在 GameView 里、位于背景之后装配板之前。
+ */
+
+import {
+    HorizontalTextAlignment,
+    isValid,
+    Node,
+    Tween,
+    tween,
+    UIOpacity,
+    VerticalTextAlignment,
+} from 'cc';
+import { services } from '../core/Services';
+import { STRINGS } from '../config/strings';
+import { THEME } from '../ui/theme';
+import { addLabel, addSprite, createNode, setSize } from '../ui/UIKit';
+import { createFullScreen, place, UI_ASSET } from '../ui/ViewRouter';
+
+/** 外星生物贴图的显示边长 */
+const ALIEN_SIZE = 210;
+/** 完全躲起来时的 x（屏幕外） */
+const ALIEN_HIDE_X = 400;
+/** 探到头时的 x（露出大半个身子） */
+const ALIEN_PEEK_X = 232;
+/** 左右两只的纵向位置 */
+const ALIEN_Y = 640;
+const ALIEN_Y_OFFSET = 90;
+/** 生物不透明度下限 / 上限（0-255） */
+const ALIEN_MIN_OPACITY = 90;
+const ALIEN_MAX_OPACITY = 230;
+/** 暗角不透明度下限 / 上限（0-255） */
+const VIGNETTE_MIN_OPACITY = 40;
+const VIGNETTE_MAX_OPACITY = 200;
+/** 警告文字的位置与闪烁周期（放在装配板上沿与 HUD 之间，避开连击行） */
+const WARNING_Y = 776;
+const WARNING_HEIGHT = THEME.fontSize.heading + THEME.spacing.xs;
+const WARNING_BLINK = 0.42;
+const WARNING_MIN_OPACITY = 70;
+/** 紧迫阈值：剩余秒数低于它算紧迫（与 TUNING.urgentThreshold 同口径，由快照传入） */
+
+export interface ThreatSnapshot {
+    remaining: number;
+    timeLimit: number;
+    urgent: boolean;
+
+===== 第 57 页（每页 50 行源码；标记行不计入）=====
+}
+
+export class ThreatLayer {
+    readonly node: Node;
+
+    private readonly alienLeft: Node;
+    private readonly alienRight: Node;
+    private readonly alienLeftOpacity: UIOpacity;
+    private readonly alienRightOpacity: UIOpacity;
+    private readonly vignetteOpacity: UIOpacity;
+    private readonly warning: Node;
+    private readonly warningOpacity: UIOpacity;
+    /** 威胁音效每关只播一次 */
+    private threatPlayed = false;
+    private disposed = false;
+
+    constructor(parent: Node) {
+        const root = createFullScreen('ThreatLayer', parent);
+        this.node = root;
+
+        // 暗角：整屏一张，透明度随进度变化
+        const vignetteNode = createFullScreen('vignette', root);
+        const vignetteSprite = addSprite(
+            vignetteNode,
+            services().assets.getSpriteFrame(UI_ASSET.threatVignette),
+        );
+        vignetteSprite.color = THEME.color.wrong;
+        this.vignetteOpacity = vignetteNode.addComponent(UIOpacity);
+        this.vignetteOpacity.opacity = VIGNETTE_MIN_OPACITY;
+
+        // 左右各一只外星生物，右边那只水平翻转，看起来像两面包抄
+        const left = createNode('alienLeft', root);
+        setSize(left, ALIEN_SIZE, ALIEN_SIZE);
+        place(left, ALIEN_HIDE_X, ALIEN_Y);
+        addSprite(left, services().assets.getSpriteFrame(UI_ASSET.threatAlien));
+        this.alienLeftOpacity = left.addComponent(UIOpacity);
+        this.alienLeftOpacity.opacity = ALIEN_MIN_OPACITY;
+        this.alienLeft = left;
+
+        const right = createNode('alienRight', root);
+        setSize(right, ALIEN_SIZE, ALIEN_SIZE);
+        place(right, -ALIEN_HIDE_X, ALIEN_Y + ALIEN_Y_OFFSET);
+        addSprite(right, services().assets.getSpriteFrame(UI_ASSET.threatAlien));
+        right.setScale(-1, 1, 1);
+        this.alienRightOpacity = right.addComponent(UIOpacity);
+        this.alienRightOpacity.opacity = ALIEN_MIN_OPACITY;
+        this.alienRight = right;
+
+        // 警告文字：紧迫时才出现
+        const warningNode = createNode('warning', root);
+
+===== 第 58 页（每页 50 行源码；标记行不计入）=====
+        this.warning = warningNode;
+        addLabel(warningNode, STRINGS.threat_warning, {
+            fontSize: THEME.fontSize.heading,
+            color: THEME.color.wrong,
+            bold: true,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: THEME.design.width,
+            height: WARNING_HEIGHT,
+        });
+        place(warningNode, THEME.design.width / 2, WARNING_Y);
+        this.warningOpacity = warningNode.addComponent(UIOpacity);
+        this.warningOpacity.opacity = 255;
+        warningNode.active = false;
+    }
+
+    /** 按关卡快照推进威胁演出；threat 为本关固定强度（0~1） */
+    update(snapshot: ThreatSnapshot, threat: number): void {
+        if (this.disposed || !isValid(this.node)) {
+            return;
+        }
+        const timeLimit = Math.max(1, snapshot.timeLimit);
+        const progress = Math.min(1, Math.max(0, 1 - snapshot.remaining / timeLimit));
+        const intensity = Math.min(1, Math.max(0, threat));
+
+        // 剩余时间越少，生物探得越出来；威胁强度高的章节整体更靠前
+        const revealed = Math.min(1, progress * 0.75 + intensity * 0.35 + (snapshot.urgent ? 0.25 : 0));
+        const leftX = ALIEN_HIDE_X + (ALIEN_PEEK_X - ALIEN_HIDE_X) * revealed;
+        const rightX = -leftX;
+        this.alienLeft.setPosition(leftX, ALIEN_Y, 0);
+        this.alienRight.setPosition(rightX, ALIEN_Y + ALIEN_Y_OFFSET, 0);
+
+        const alienOpacity = Math.round(
+            ALIEN_MIN_OPACITY + (ALIEN_MAX_OPACITY - ALIEN_MIN_OPACITY) * revealed,
+        );
+        this.alienLeftOpacity.opacity = alienOpacity;
+        this.alienRightOpacity.opacity = alienOpacity;
+
+        // 暗角：进度 + 强度 + 紧迫共同决定深度
+        const vignette = Math.min(
+            VIGNETTE_MAX_OPACITY,
+            Math.round(
+                VIGNETTE_MIN_OPACITY +
+                    (VIGNETTE_MAX_OPACITY - VIGNETTE_MIN_OPACITY) *
+                        Math.min(1, progress * 0.7 + intensity * 0.3 + (snapshot.urgent ? 0.25 : 0)),
+            ),
+        );
+        this.vignetteOpacity.opacity = vignette;
+
+        this.applyUrgent(snapshot.urgent);
+
+===== 第 59 页（每页 50 行源码；标记行不计入）=====
+    }
+
+    /** 紧迫状态：警告文字闪烁 + 只播一次的威胁音效 */
+    private applyUrgent(urgent: boolean): void {
+        if (urgent === this.warning.active) {
+            return;
+        }
+        Tween.stopAllByTarget(this.warningOpacity);
+        if (urgent) {
+            this.warning.active = true;
+            this.warningOpacity.opacity = 255;
+            tween(this.warningOpacity)
+                .to(WARNING_BLINK, { opacity: WARNING_MIN_OPACITY })
+                .to(WARNING_BLINK, { opacity: 255 })
+                .union()
+                .repeatForever()
+                .start();
+            if (!this.threatPlayed) {
+                this.threatPlayed = true;
+                services().audio.playSfx('threat');
+            }
+        } else {
+            this.warning.active = false;
+            this.warningOpacity.opacity = 255;
+        }
+    }
+
+    /** 重开关卡：回到初始压迫强度 */
+    reset(): void {
+        if (this.disposed) {
+            return;
+        }
+        this.threatPlayed = false;
+        Tween.stopAllByTarget(this.warningOpacity);
+        this.warning.active = false;
+        this.warningOpacity.opacity = 255;
+        this.alienLeft.setPosition(ALIEN_HIDE_X, ALIEN_Y, 0);
+        this.alienRight.setPosition(-ALIEN_HIDE_X, ALIEN_Y + ALIEN_Y_OFFSET, 0);
+        this.alienLeftOpacity.opacity = ALIEN_MIN_OPACITY;
+        this.alienRightOpacity.opacity = ALIEN_MIN_OPACITY;
+        this.vignetteOpacity.opacity = VIGNETTE_MIN_OPACITY;
+    }
+
+    dispose(): void {
+        if (this.disposed) {
+            return;
+        }
+        this.disposed = true;
+        if (isValid(this.node)) {
+            Tween.stopAllByTarget(this.warningOpacity);
+
+===== 第 60 页（每页 50 行源码；标记行不计入）=====
+            this.node.destroy();
+        }
     }
 }
 

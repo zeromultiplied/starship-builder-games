@@ -23,7 +23,8 @@ export type SfxId =
     | 'win'
     | 'fail'
     | 'takeoff'
-    | 'engine';
+    | 'engine'
+    | 'threat';
 
 const ROOT_NAME = 'AudioRoot';
 const SFX_POOL_SIZE = 4;

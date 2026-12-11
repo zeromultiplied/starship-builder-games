@@ -38,6 +38,7 @@ const SFX_IDS: Record<SfxId, 1> = {
     fail: 1,
     takeoff: 1,
     engine: 1,
+    threat: 1,
 };
 
 const AUDIO_PATHS: string[] = [
@@ -62,7 +63,8 @@ const SPRITE_PATHS: string[] = [
     UI_ASSET.iconHint,
     UI_ASSET.iconAddTime,
     UI_ASSET.iconAssist,
-    UI_ASSET.iconSkip,
+    UI_ASSET.iconO2,
+    UI_ASSET.iconSignal,
     UI_ASSET.iconPause,
     UI_ASSET.iconStarOn,
     UI_ASSET.iconStarOff,
@@ -73,6 +75,8 @@ const SPRITE_PATHS: string[] = [
     UI_ASSET.iconClose,
     UI_ASSET.storyOpen,
     UI_ASSET.storyEnd,
+    UI_ASSET.threatAlien,
+    UI_ASSET.threatVignette,
     ...SYSTEM_ORDER.map((id) => systemEmblem(id)),
     FX.place.path,
     FX.wrong.path,

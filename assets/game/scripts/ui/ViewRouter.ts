@@ -62,7 +62,8 @@ export const UI_ASSET = {
     iconHint: 'ui/icon_hint/spriteFrame',
     iconAddTime: 'ui/icon_addtime/spriteFrame',
     iconAssist: 'ui/icon_assist/spriteFrame',
-    iconSkip: 'ui/icon_skip/spriteFrame',
+    iconO2: 'ui/icon_o2/spriteFrame',
+    iconSignal: 'ui/icon_signal/spriteFrame',
     iconPause: 'ui/icon_pause/spriteFrame',
     iconStarOn: 'ui/icon_star_on/spriteFrame',
     iconStarOff: 'ui/icon_star_off/spriteFrame',
@@ -73,6 +74,9 @@ export const UI_ASSET = {
     iconClose: 'ui/icon_close/spriteFrame',
     storyOpen: 'story/story_open/spriteFrame',
     storyEnd: 'story/story_end/spriteFrame',
+    storyHome: 'bg/bg_story_home/spriteFrame',
+    threatAlien: 'fx/alien_stalker/spriteFrame',
+    threatVignette: 'fx/threat_vignette/spriteFrame',
 } as const;
 
 /** 九宫格面板 / 按钮的角尺寸，和生成脚本里的圆角保持一致 */

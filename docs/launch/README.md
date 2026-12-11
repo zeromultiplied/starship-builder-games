@@ -69,15 +69,15 @@
 | 游戏名称 | 星际修船匠 | `config/strings.ts` `game_name` |
 | 引擎 | Cocos Creator 3.8.8 | `package.json`、`AGENTS.md` |
 | 语言 | TypeScript | 工程 |
-| 源程序量 | 8,364 行 / 40 个 `.ts` 文件 | `assets/game/scripts/**`、`assets/scripts/ButtonScaler.ts` |
-| 关卡规模 | 8 关，每关 1 批 6 个零件 | `config/levels.ts` `LEVELS` |
-| 零件/系统 | 8 个系统 × 6 件 = 48 种零件 | `config/parts.ts`、`config/ship.ts` |
-| 道具 | 提示 / 加时 / 协助安装 / 跳过本关 共 4 种 | `config/tuning.ts`、`PowerupService.ts` |
+| 源程序量 | 9,070 行 / 42 个 `.ts` 文件 | `assets/game/scripts/**`、`assets/scripts/ButtonScaler.ts` |
+| 关卡规模 | 10 章 × 24 关 = 240 关，每关 6~10 个零件 | `config/levels.ts`、`core/levelgen.ts` |
+| 零件/系统 | 8 个系统 × 10 件 = 80 种零件 | `config/parts.ts`、`config/ship.ts` |
+| 道具 | 提示 / 加时 / 协助安装 共 3 种（无跳关） | `config/tuning.ts`、`PowerupService.ts` |
 | 运行平台 | 微信小游戏（竖屏 portrait） | `build-templates/wechatgame/game.json` |
 | 存档方式 | 本地 `localStorage`，key `starship.v1.save`，无服务端 | `core/SaveService.ts` |
 | 微信 API | 运行时无真实调用；广告为 `MockAdProvider`，计划接入 `wx.createRewardedVideoAd` | `game/AdService.ts` |
 | 个人信息收集 | 无（无登录、无定位、无相机、无网络上传） | 全仓检索 `wx.` 核实 |
-| 运行时资源 | 154 个 png/wav，约 6.5 MB | `assets/game/res` 统计 |
+| 运行时资源 | 213 张 png + 13 个 wav，约 7.8 MB | `assets/game/res` 统计 |
 
 > 若你的工程之后升级了关卡数量/零件数量，请同步更新上表与 01、02 中的数字，
 > 并重新执行 `node tools/gen_copyright_source.js` 生成源代码材料。
@@ -91,6 +91,7 @@
 2. **AppID 占位**：`build-templates/wechatgame/project.config.json` 的 `appid` 已填
    `touristappid`（开发者工具游客模式可直接打开/预览），并补了 `projectname`。
    上传前改成正式 AppID，见 `04-微信小游戏提审信息表.md`「AppID 落地」。
+3. **240 关版本**：已按 10 章 × 24 关重建，营地主页、章节分页、威胁层、80 个零件与「无跳关」规则均在本工作区代码中。
 
 ---
 

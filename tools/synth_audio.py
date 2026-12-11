@@ -277,6 +277,23 @@ def sfx_engine(rng: np.random.Generator) -> np.ndarray:
     return (noise * 0.85 + rumble * 0.5) * crescendo
 
 
+def sfx_threat(rng: np.random.Generator) -> np.ndarray:
+    """威胁逼近的低频咆哮，约 1.6s：低频正弦 + 带通噪声。"""
+    dur = 1.6
+    t = time_axis(dur)
+    u = t / dur
+    freq = 46.0 + 8.0 * np.sin(2.0 * np.pi * 1.1 * t)
+    growl = harmonics(phase_of(freq), 5)
+    breath = shaped_noise(
+        n_samples(dur),
+        rng,
+        lambda f: np.exp(-((f - 150.0) ** 2) / (2.0 * 90.0 ** 2)),
+    )
+    mixed = growl * 0.85 + breath * 0.35
+    env = np.clip(t / 0.08, 0.0, 1.0) * (1.0 - 0.30 * u ** 2)
+    return mixed * env
+
+
 def bgm_space(rng: np.random.Generator) -> np.ndarray:
     """可循环的深空环境音，BGM_SECONDS 秒，首尾无缝。
 
@@ -351,6 +368,8 @@ SOUNDS = (
     ("sfx_takeoff.wav", sfx_takeoff, 3.000, True),
     ("sfx_engine.wav", sfx_engine, 1.500, True),
     ("bgm_space.wav", bgm_space, BGM_SECONDS, False),  # 循环音频不加淡入淡出
+    # 新增音效必须追加在末尾：前面的顺序一变，已有文件的随机种子就会跟着变
+    ("sfx_threat.wav", sfx_threat, 1.600, True),
 )
 
 

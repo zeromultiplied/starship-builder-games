@@ -22,6 +22,9 @@ import {
     starsFor,
     trayLayout,
 } from '../assets/game/scripts/core/rules';
+import { generateLevel, LEVELS, mulberry32 } from '../assets/game/scripts/core/levelgen';
+import { buildSlots, distributeRows } from '../assets/game/scripts/config/ship';
+import { CHAPTERS, LEVELS_PER_CHAPTER, TOTAL_LEVELS } from '../assets/game/scripts/config/levels';
 
 /** 每累计该数量的连击奖励一次时间（与 LevelController 的 COMBO_BONUS_STEP 一致） */
 const COMBO_STEP = 3;
@@ -205,4 +208,109 @@ test('放置裁决：槽位被别的零件占着时，对得上也算放错', ()
 
 test('放置裁决：没落在槽位上不判对错', () => {
     equal(judgePlacement('keel_beam', null, false), 'none');
+});
+
+// ---------------------------------------------------------------- 行列均分
+
+test('分行：10 个槽位按 4 列排成 4/3/3', () => {
+    deepStrictEqual(distributeRows(10, 4), [4, 3, 3]);
+});
+
+test('分行：9 / 8 / 7 个槽位分别排成 3/3/3、4/4、4/3', () => {
+    deepStrictEqual(distributeRows(9, 3), [3, 3, 3]);
+    deepStrictEqual(distributeRows(8, 4), [4, 4]);
+    deepStrictEqual(distributeRows(7, 4), [4, 3]);
+});
+
+test('分行：每行数量之和等于总数', () => {
+    for (let count = 6; count <= 10; count++) {
+        const rows = distributeRows(count, count <= 8 ? 4 : count === 9 ? 3 : 4);
+        equal(rows.reduce((sum, value) => sum + value, 0), count);
+    }
+});
+
+// ---------------------------------------------------------------- 关卡生成
+
+test('关卡：总量等于章节数 × 每章关卡数', () => {
+    equal(LEVELS.length, TOTAL_LEVELS);
+    equal(TOTAL_LEVELS, CHAPTERS.length * LEVELS_PER_CHAPTER);
+    equal(LEVELS.length, 240);
+});
+
+test('关卡：同一关号生成结果完全一致', () => {
+    deepStrictEqual(generateLevel(137), generateLevel(137));
+    deepStrictEqual(LEVELS[137], generateLevel(137));
+});
+
+test('关卡：不同关号零件组合不同', () => {
+    notDeepStrictEqual(LEVELS[137].partIds, LEVELS[138].partIds);
+});
+
+test('关卡：每关 6~10 个零件且不重复', () => {
+    for (const level of LEVELS) {
+        ok(level.partIds.length >= 6 && level.partIds.length <= 10);
+        equal(new Set(level.partIds).size, level.partIds.length);
+    }
+});
+
+test('关卡：前 8 关沿用旧版限时，老存档不跳变', () => {
+    const legacyTimes = [60, 55, 50, 46, 43, 40, 37, 34];
+    for (let i = 0; i < legacyTimes.length; i++) {
+        equal(LEVELS[i].timeLimit, legacyTimes[i]);
+        equal(LEVELS[i].partIds.length, 6);
+    }
+});
+
+test('关卡：槽位数量与零件数量一致，且坐标不重叠', () => {
+    for (const level of LEVELS) {
+        equal(level.slots.length, level.partIds.length);
+        const keys = new Set(level.slots.map((slot) => `${slot.x},${slot.y}`));
+        equal(keys.size, level.slots.length);
+    }
+});
+
+test('关卡：章节首关使用章节故事（第 1 章首关保留旧版教学故事）', () => {
+    // 第 1 章第 1 关是旧版兼容关，故事保持原样；其余章节首关用章节故事
+    ok(LEVELS[0].isChapterStart);
+    for (let chapter = 1; chapter < CHAPTERS.length; chapter++) {
+        const first = LEVELS[chapter * LEVELS_PER_CHAPTER];
+        ok(first.isChapterStart);
+        equal(first.story, CHAPTERS[chapter].story);
+    }
+});
+
+test('关卡：每章最后一关是 Boss 关', () => {
+    for (let chapter = 0; chapter < CHAPTERS.length; chapter++) {
+        const last = LEVELS[chapter * LEVELS_PER_CHAPTER + LEVELS_PER_CHAPTER - 1];
+        ok(last.isBoss);
+        equal(last.story, CHAPTERS[chapter].bossStory);
+    }
+});
+
+test('关卡：难度随章节收紧（容差下降、扣时上升、威胁上升）', () => {
+    const firstChapter = LEVELS[LEVELS_PER_CHAPTER];
+    const lastChapter = LEVELS[LEVELS.length - 1];
+    ok(firstChapter.slotTolerance >= lastChapter.slotTolerance);
+    ok(firstChapter.wrongPenalty <= lastChapter.wrongPenalty);
+    ok(firstChapter.threat <= lastChapter.threat);
+});
+
+test('关卡：生成器使用确定性随机源', () => {
+    const a = mulberry32(123);
+    const b = mulberry32(123);
+    for (let i = 0; i < 5; i++) {
+        equal(a(), b());
+    }
+});
+
+test('槽位：框大小由零件尺寸与容差推导，10 件按 4/3/3 分布', () => {
+    const parts = ['keel_beam', 'bow_cone', 'stern_block', 'rib_frame', 'hull_plate', 'hull_rivet',
+        'hull_brace', 'hull_strut', 'cargo_clamp', 'nose_light'];
+    const slots = buildSlots('hull', parts, 1.1);
+    equal(slots.length, 10);
+    // 上排 4 个 / 中排 3 个 / 下排 3 个
+    equal(slots.filter((slot) => slot.y === 150).length, 4);
+    equal(slots.filter((slot) => slot.y === 0).length, 3);
+    equal(slots.filter((slot) => slot.y === -150).length, 3);
+    equal(slots[0].hitW, Math.round(104 * 1.1));
 });
