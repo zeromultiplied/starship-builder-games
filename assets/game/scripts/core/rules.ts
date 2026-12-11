@@ -14,14 +14,6 @@
 /** 放置裁决：没落在槽位上就没有对错，其余只有「锁定」与「放错」两种 */
 export type PlaceVerdict = 'lock' | 'wrong' | 'none';
 
-/** 托盘排布结果 */
-export interface TrayLayout {
-    /** 每个托位的 x 坐标（托盘局部坐标，整体以 0 为中心） */
-    xs: number[];
-    /** 相邻托位的水平间距 */
-    gap: number;
-}
-
 /** 一次正确放置后的连击数 */
 export function nextCombo(combo: number): number {
     return combo + 1;
@@ -52,26 +44,6 @@ export function starsFor(remaining: number, star3: number, star2: number): numbe
 /** 放错扣时：结果不小于 0（扣光由调用方判失败） */
 export function applyWrongPenalty(remaining: number, penalty: number): number {
     return Math.max(0, remaining - penalty);
-}
-
-/**
- * 托盘排布：count 个托位在 trayWidth 内横向均分。
- * 均分间距要扣掉最宽零件的半宽之和，否则两端的零件会溢出托盘；
- * 上限是 maxGap（最宽零件 + 一个间距），避免零件少时被拉得太散。
- */
-export function trayLayout(
-    count: number,
-    trayWidth: number,
-    maxPartSize: number,
-    maxGap: number,
-): TrayLayout {
-    const capacity = Math.max(1, count);
-    const gap = capacity > 1 ? Math.min(maxGap, (trayWidth - maxPartSize) / (capacity - 1)) : 0;
-    const xs: number[] = [];
-    for (let i = 0; i < capacity; i++) {
-        xs.push((i - (capacity - 1) / 2) * gap);
-    }
-    return { xs, gap };
 }
 
 /** Fisher-Yates 洗牌：不改动入参，随机源由调用方传入（单测传确定性序列） */

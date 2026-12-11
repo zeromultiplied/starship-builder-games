@@ -29,11 +29,10 @@ const HINT_BLINK_MIN_OPACITY = 70;
 const FRAME_STROKE_WIDTH = 2;
 /** 错误描边与提示描边的线宽 */
 const ACCENT_STROKE_WIDTH = 4;
-/** 底框填充的不透明度（0-255） */
-const FRAME_FILL_OPACITY = 150;
-/** 四角定位括号的长度与内缩距离 */
-const FRAME_CORNER_LENGTH = 14;
-const FRAME_CORNER_INSET = 5;
+/** 破口内凹阴影的不透明度（0-255） */
+const FRAME_FILL_OPACITY = 200;
+/** 内圈阴影相对槽位边的内缩距离 */
+const FRAME_INNER_INSET = 5;
 
 /** 只描边不填充用的全透明色 */
 const TRANSPARENT = new Color(0, 0, 0, 0);
@@ -62,37 +61,24 @@ export class SlotNode {
             def.hitW,
             def.hitH,
             THEME.radius.slot,
-            THEME.color.panel,
+            THEME.color.panelDeep,
             {
                 opacity: FRAME_FILL_OPACITY,
-                strokeColor: THEME.color.textSecondary,
+                strokeColor: new Color(96, 122, 152, 120),
                 strokeWidth: FRAME_STROKE_WIDTH,
             },
         );
-        // 四角定位括号：让空槽看起来像装配板上的接口，而不是一个灰方块
-        frameGraphics.strokeColor = new Color(63, 214, 224, 120);
+        // 向内再描一圈暗线：读起来像船体上被撕开的凹槽，而不是一块 UI 面板
+        frameGraphics.strokeColor = new Color(2, 5, 12, 150);
         frameGraphics.lineWidth = 2;
-        const cornerX = def.hitW / 2 - FRAME_CORNER_INSET;
-        const cornerY = def.hitH / 2 - FRAME_CORNER_INSET;
-        const arm = Math.min(FRAME_CORNER_LENGTH, Math.min(def.hitW, def.hitH) / 4);
-        for (const sx of [-1, 1]) {
-            for (const sy of [-1, 1]) {
-                frameGraphics.moveTo(sx * cornerX, sy * cornerY);
-                frameGraphics.lineTo(sx * (cornerX - arm), sy * cornerY);
-                frameGraphics.moveTo(sx * cornerX, sy * cornerY);
-                frameGraphics.lineTo(sx * cornerX, sy * (cornerY - arm));
-            }
-        }
+        frameGraphics.roundRect(
+            -def.hitW / 2 + FRAME_INNER_INSET,
+            -def.hitH / 2 + FRAME_INNER_INSET,
+            def.hitW - FRAME_INNER_INSET * 2,
+            def.hitH - FRAME_INNER_INSET * 2,
+            Math.max(4, THEME.radius.slot - FRAME_INNER_INSET),
+        );
         frameGraphics.stroke();
-
-        // 中心一个极小的菱形，暗示“这里是插座”
-        frameGraphics.fillColor = new Color(63, 214, 224, 46);
-        frameGraphics.moveTo(0, 4);
-        frameGraphics.lineTo(4, 0);
-        frameGraphics.lineTo(0, -4);
-        frameGraphics.lineTo(-4, 0);
-        frameGraphics.close();
-        frameGraphics.fill();
 
         // 剪影只在关卡显式开启时才创建。8 关全部关闭后如果还无条件建节点，
         // 会把剪影贴图整张拉进显存（256×256 解码后约 256KB/张），而它根本不显示。

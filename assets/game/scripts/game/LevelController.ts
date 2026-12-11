@@ -15,9 +15,9 @@
 
 import { _decorator, Component, EventTarget, isValid, Node, UITransform, Vec3 } from 'cc';
 import { LevelDef } from '../config/levels';
-import { LEVELS } from '../core/levelgen';
+import { LEVELS, mulberry32 } from '../core/levelgen';
 import { PARTS, partMaskPath, partSpritePath } from '../config/parts';
-import { distributeRows, SlotDef } from '../config/ship';
+import { SlotDef } from '../config/ship';
 import { PowerupId, TUNING } from '../config/tuning';
 import { bus } from '../core/EventBus';
 import {
@@ -26,7 +26,6 @@ import {
     nextCombo,
     shuffle,
     starsFor,
-    trayLayout,
 } from '../core/rules';
 import { services } from '../core/Services';
 import { THEME } from '../ui/theme';
@@ -565,8 +564,8 @@ export class LevelController implements DragHost, PowerupHost {
     }
 
     /**
-     * 托盘空位：超过 5 个零件时排成两行（7~10 件常见），
-     * 每行内横向均分，且保证最宽的零件也不出托盘。
+     * 零件不再整齐排成几行，而是一进关就「堆」在下方：
+     * 用黄金角螺旋铺开，再按关卡散乱度加抖动，同关重试时堆法一致。
      */
     private buildTrayPositions(level: LevelDef): void {
         const partIds = level.partIds;
@@ -577,16 +576,17 @@ export class LevelController implements DragHost, PowerupHost {
                 maxSize = Math.max(maxSize, def.size);
             }
         }
-        const rows = distributeRows(partIds.length, 5);
-        const maxGap = maxSize + THEME.spacing.md;
-        const rowStep = (THEME.tray.height - THEME.spacing.md * 2) / Math.max(1, rows.length);
+        const rand = mulberry32((level.index + 1) * 7919);
+        const halfX = Math.max(1, this.trayWidth() / 2 - maxSize / 2 - 8);
+        const halfY = Math.max(1, THEME.tray.height / 2 - maxSize / 2 - 10);
+        const spiralStep = 30 + level.scatter * 20;
         const positions: Vec3[] = [];
-        for (let row = 0; row < rows.length; row++) {
-            const layout = trayLayout(rows[row], this.trayWidth(), maxSize, maxGap);
-            const y = rows.length === 1 ? 0 : (rows.length / 2 - 0.5 - row) * rowStep;
-            for (const x of layout.xs) {
-                positions.push(new Vec3(x, y, 0));
-            }
+        for (let i = 0; i < partIds.length; i++) {
+            const angle = i * 2.39996 + rand() * 0.9;
+            const radius = 8 + spiralStep * Math.sqrt(i) + rand() * 12;
+            const x = Math.max(-halfX, Math.min(halfX, Math.cos(angle) * radius * 1.2));
+            const y = Math.max(-halfY, Math.min(halfY, Math.sin(angle) * radius * 0.6));
+            positions.push(new Vec3(x, y, 0));
         }
         this.trayPositions = positions;
     }

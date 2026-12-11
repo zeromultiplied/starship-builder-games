@@ -97,10 +97,13 @@ python tools/bake_fx.py --src D:/gougou/claude/dev-games/pixelfx-main/records
 `fx/Flipbook.ts` 从 `AssetService.getSpriteFrame()` 拿纹理再切 `rect`，不要对每个特效 `createWithImage`，否则每张雪碧图都会多上一份 GPU 纹理。
 
 **8. 槽位不再有黑底**
-`SlotNode` 只画极淡的整框线和四角括号，不再填充深色圆角块。想调难度改 `core/levelgen.ts` 的 `slotTolerance`，不要把黑底加回来。
+`SlotNode` 只画内凹阴影与一圈暗线，不再填充深色圆角块、也没有四角括号；整个装配板也不再是一块面板，而是 `fx/ship_wreck` 的破损船体。想调难度改 `core/levelgen.ts` 的 `slotTolerance`，不要把面板和括号加回来。
 
 **9. 威胁层要放在背景与装配板之间**
 `ThreatLayer` 的节点插在 `bgLevel` 之后、`board` 之前；警告文字停在装配板上沿（y≈776），不要压到连击行与 HUD。
+
+**10. 全屏节点里的 Graphics 以节点中心为原点**
+`createFullScreen` 的锚点是 (0.5, 0.5)，直接 `graphics.circle(110, 476, ...)` 会整体偏到左下。关卡地图的虚线路线要先减去 `(320, 480)`；用 `place()` 摆节点则不需要换算。
 
 ## 改数值去哪
 
@@ -113,6 +116,8 @@ python tools/bake_fx.py --src D:/gougou/claude/dev-games/pixelfx-main/records
 | 关卡生成算法 / 星级 / 托盘排布 | `core/rules.ts`、`core/levelgen.ts`，纯函数，改完跑 `tools/test-rules.ps1` |
 | 扣时秒数、连击奖励 | 每关扣时在 `levelgen.ts`；连击常量在 `game/LevelController.ts` 顶部 |
 | 主页剧情场景 / 外星生物 | `tools/gen_art.py` 的 `scene_story_home` / `alien_stalker`，UI 在 `ui/HomeView.ts` |
+| 星球地图与着陆点 | `ui/LevelSelectView.ts` 的 `SITES`（10 个坐标）+ `tools/gen_art.py` 的 `bg_planet_map` |
+| 破损船体 / 点亮辉光 | `tools/gen_art.py` 的 `ship_wreck` / `ship_glow`，UI 在 `ui/GameView.ts` |
 | 界面配色、间距 | `ui/theme.ts` |
 
 ## 不要做
@@ -121,3 +126,4 @@ python tools/bake_fx.py --src D:/gougou/claude/dev-games/pixelfx-main/records
 - 不要把 `assets/game/res` 移出 Bundle，移出后运行时按路径就加载不到了。
 - 不要为某一关单独写一份布局 / 一份脚本；240 关共用 `core/levelgen.ts` 与 4 种槽位布局。
 - 不要为了兼容而保留双份数值：一个数值只能有一个来源。
+- 不要再给装配板和托盘加回面板底图：关卡的核心表现是「场景 + 零件嵌入」，面板会破坏沉浸感。

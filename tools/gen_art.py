@@ -1643,6 +1643,126 @@ def threat_vignette(path: Path):
     img.save(path, format="PNG", optimize=True)
 
 
+# ---------------------------------------------------------------- 关卡内嵌 / 星球地图
+
+
+def ship_wreck(path: Path):
+    """飞船破损段：透明底，槽位叠在上面，零件嵌进去。560×450。"""
+    w, h, s = 560, 450, 2
+    img = Image.new("RGBA", (w * s, h * s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+
+    def P(pts):
+        return [(x * s, y * s) for x, y in pts]
+
+    # 主体：被撕开的船体板，左右两侧是锯齿状断口
+    hull = [
+        (78, 74), (150, 46), (410, 46), (486, 82), (510, 200), (494, 358),
+        (452, 404), (410, 386), (372, 408), (190, 408), (150, 386), (108, 404),
+        (66, 356), (46, 200),
+    ]
+    d.polygon(P(hull), fill=(47, 66, 92, 255), outline=(4, 9, 18, 255), width=8 * s)
+    # 内侧一圈亮边，像被撕开的金属
+    d.line(P(hull + [hull[0]]), fill=(108, 138, 166, 255), width=3 * s)
+
+    # 中央受损区：不规则的烧蚀面，但不是黑框
+    scorch = [
+        (142, 128), (214, 96), (330, 104), (418, 132), (444, 218), (424, 318),
+        (336, 350), (210, 342), (146, 306), (120, 218),
+    ]
+    d.polygon(P(scorch), fill=(24, 36, 56, 255), outline=(74, 98, 128, 255), width=3 * s)
+    # 受损区里的骨架横梁与纵梁，让它读起来像船体内部
+    for y in (150, 240, 320):
+        d.rounded_rectangle([132 * s, (y - 5) * s, 432 * s, (y + 5) * s], radius=4 * s,
+                            fill=(58, 78, 106, 255), outline=(6, 12, 24, 255), width=2 * s)
+    for x in (190, 280, 370):
+        d.rounded_rectangle([(x - 4) * s, 120 * s, (x + 4) * s, 338 * s], radius=3 * s,
+                            fill=(50, 68, 94, 255))
+    for cx, cy, rx, ry in ((200, 190, 32, 16), (330, 290, 40, 18)):
+        d.ellipse([(cx - rx) * s, (cy - ry) * s, (cx + rx) * s, (cy + ry) * s],
+                  fill=(14, 22, 38, 255))
+
+    # 橙色高温裂纹
+    rng = random.Random(919)
+    for _ in range(7):
+        x = rng.uniform(150, 420)
+        y = rng.uniform(120, 330)
+        pts = [(x, y)]
+        for _ in range(3):
+            x += rng.uniform(-26, 26)
+            y += rng.uniform(-22, 22)
+            pts.append((x, y))
+        d.line(P(pts), fill=(255, 138, 62, 200), width=2 * s)
+
+    # 底部露出的肋骨
+    for i in range(5):
+        x = 176 + i * 52
+        d.rounded_rectangle([(x - 7) * s, 338 * s, (x + 7) * s, 404 * s],
+                            radius=5 * s, fill=(58, 78, 106, 255),
+                            outline=(4, 9, 18, 255), width=3 * s)
+    # 顶部横梁
+    d.rounded_rectangle([120 * s, 84 * s, 440 * s, 102 * s], radius=8 * s,
+                        fill=(58, 78, 106, 255), outline=(4, 9, 18, 255), width=3 * s)
+
+    # 断口上的铆钉与线缆
+    for x, y in ((84, 120), (92, 300), (470, 130), (462, 296), (200, 66), (360, 66)):
+        d.ellipse([(x - 4) * s, (y - 4) * s, (x + 4) * s, (y + 4) * s],
+                  fill=(10, 18, 34, 255), outline=(96, 122, 152, 255), width=2 * s)
+    for y0, y1 in ((150, 250), (250, 350)):
+        d.arc([40 * s, y0 * s, 130 * s, y1 * s], 270, 90,
+              fill=(63, 214, 224, 130), width=3 * s)
+
+    small = img.resize((w, h), Image.LANCZOS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    small.save(path, format="PNG", optimize=True)
+
+
+def ship_glow(path: Path):
+    """飞船点亮的辉光：透明底径向光，叠在破损段上做成就反馈。560×450。"""
+    w, h = 560, 450
+    yy, xx = np.mgrid[0:h, 0:w]
+    nx = (xx - w / 2) / (w / 2)
+    ny = (yy - h / 2) / (h / 2)
+    d = np.clip(np.sqrt(nx * nx + ny * ny * 1.25), 0, 1.6)
+    alpha = np.clip(1.0 - d / 1.15, 0, 1) ** 1.6 * 235
+    arr = np.zeros((h, w, 4), dtype=np.uint8)
+    arr[..., 0] = 140
+    arr[..., 1] = 245
+    arr[..., 2] = 255
+    arr[..., 3] = alpha.astype(np.uint8)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(arr, "RGBA").save(path, format="PNG", optimize=True)
+
+
+def bg_planet_map(path: Path):
+    """选关底图：棘原星的大弧面 + 环形山 + 大气辉光。"""
+    img = gradient("#05060F", "#0C1024")
+    img = nebula(img, "#2A2A6A", 501, 0.3, 210, region=(0.0, 0.0, 1.0, 0.5))
+    img = starfield(img, 200, 502, 0, 700, 0.8, big_every=12)
+    # 大弧面：圆心放在屏幕下方，只露出上半球
+    img = planet(img, 320, 1030, 620,
+                 dict(base="#2A4A3A", dark="#10241E", lit="#6AB08A", band="#35604A",
+                      rim="#8AE0C0"), seed=503, band_freq=2.2, craters=14)
+    img = glow(img, 320, 980, 720, "#3FD6E0", 0.16)
+
+    def terrain(p: Pen):
+        # 几块高地与裂谷，给星球表面一点层次
+        p.poly([(0, 620), (120, 560), (250, 600), (360, 540), (520, 600), (640, 560),
+                (640, 700), (0, 700)], fill="#24463A")
+        p.poly([(60, 690), (200, 650), (320, 690), (460, 640), (600, 690), (640, 760),
+                (0, 760)], fill="#1B3A30")
+        for x, y, r in ((110, 780, 58), (300, 820, 74), (500, 770, 48)):
+            p.ellipse([x - r, y - r * 0.42, x + r, y + r * 0.42], fill="#123028",
+                      outline="#2F5A48", width=2)
+        # 大气边缘
+        p.arc([-320, 410, 960, 1650], 180, 360, fill=(120, 255, 220, 60), width=3)
+
+    img = draw_layer(img, terrain)
+    img = glow(img, 180, 700, 240, "#6FE0B0", 0.10)
+    img = vignette(img, 0.38)
+    finish(img, 72, path)
+
+
 # ---------------------------------------------------------------- 图标补充
 
 
@@ -1686,6 +1806,7 @@ def main() -> int:
         "bg_story_home": scene_story_home,
         "bg_nest": scene_nest,
         "bg_gate": scene_gate,
+        "bg_planet_map": bg_planet_map,
     }
 
     for name, fn in tasks.items():
@@ -1729,6 +1850,8 @@ def main() -> int:
     fx = RES / "fx"
     alien_stalker(fx / "alien_stalker.png")
     threat_vignette(fx / "threat_vignette.png")
+    ship_wreck(fx / "ship_wreck.png")
+    ship_glow(fx / "ship_glow.png")
     print("[art] fx assets")
 
     total = 0

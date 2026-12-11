@@ -1,22 +1,28 @@
 /**
  * 关卡选择（scripts/ui/LevelSelectView.ts）
  *
- * 按章节分页：每页 4 列 × 6 行 = 24 关，正好是一章。
- * 页头是章节名、副标题与本章进度，左右箭头切章；底部回主页 / 进图鉴。
- * 只创建 24 个格子，切章只刷新格子内容，不重建节点。
+ * 一张棘原星的星球地图：10 个章节对应 10 个着陆点，沿路线串起来，
+ * 点上只显示系统徽章、章节名与一条细进度条，不出现关卡编号。
+ * 点击已解锁的着陆点，弹出该章节的 24 个节点（6×4），同样不编号：
+ * 已通关亮青色、下一关橙色呼吸、未解锁压暗带锁。
  */
 
 import {
-    Button,
     Color,
+    Graphics,
     HorizontalTextAlignment,
     Label,
     Node,
     Sprite,
+    Tween,
+    UIOpacity,
+    Vec3,
     VerticalTextAlignment,
+    tween,
 } from 'cc';
 import { ViewId } from '../core/EventBus';
-import { CHAPTERS, LEVELS_PER_CHAPTER } from '../config/levels';
+import { CHAPTERS, ChapterDef, LEVELS_PER_CHAPTER } from '../config/levels';
+import { SYSTEMS, SYSTEM_ORDER } from '../config/ship';
 import { LEVELS } from '../core/levelgen';
 import { STRINGS } from '../config/strings';
 import { services } from '../core/Services';
@@ -24,63 +30,131 @@ import { THEME } from './theme';
 import {
     addButton,
     addLabel,
-    addNineSliceSprite,
     addSprite,
     createNode,
     setPos,
     setSize,
 } from './UIKit';
-import type { CodexParams } from './CodexView';
 import type { GameParams } from './GameView';
 import {
     createFullScreen,
+    createPopupFrame,
     place,
+    systemEmblem,
     TextButton,
     UI_ASSET,
-    UI_PANEL_INSET,
+    UI_STROKE_WIDTH,
     View,
     ViewRouter,
 } from './ViewRouter';
 
 const CENTER_X = THEME.design.width / 2;
 const TITLE_Y = THEME.design.height - THEME.spacing.xl;
-const CHAPTER_Y = 838;
-const SUMMARY_Y = 800;
-const ARROW_WIDTH = 76;
-const ARROW_HEIGHT = 56;
-const ARROW_X = THEME.spacing.md + ARROW_WIDTH / 2;
-const CHAPTER_TEXT_WIDTH = THEME.design.width - ARROW_X * 2 - THEME.spacing.md;
-const COLS = 4;
-const ROWS = 6;
-const CELL_WIDTH = 136;
-const CELL_HEIGHT = 84;
-const COL_STEP = 148;
-const ROW_STEP = 94;
-const GRID_TOP = 748;
-const STAR_SIZE = 18;
-const STAR_STEP = 21;
-const STAR_Y = -CELL_HEIGHT / 2 + 18;
-const NUMBER_Y = 10;
-const LOCK_SIZE = 30;
-const BUTTON_WIDTH = 186;
-const BUTTON_HEIGHT = 60;
-const BUTTON_Y = 84;
+const SUBTITLE_Y = 856;
+const SITE_RADIUS = 28;
+const SITE_EMBLEM = 34;
+const SITE_NAME_Y = -46;
+const SITE_BAR_Y = -66;
+const SITE_BAR_WIDTH = 64;
+const SITE_BAR_HEIGHT = 4;
+const SITE_BUTTON_SIZE = 72;
+const BOTTOM_Y = 76;
+const BOTTOM_WIDTH = 186;
+const BOTTOM_HEIGHT = 60;
 
-interface LevelCell {
+/** 10 个着陆点：蜿蜒的路线，落在地形上 */
+const SITES: ReadonlyArray<{ x: number; y: number }> = [
+    { x: 110, y: 476 },
+    { x: 250, y: 496 },
+    { x: 390, y: 496 },
+    { x: 530, y: 476 },
+    { x: 520, y: 376 },
+    { x: 380, y: 352 },
+    { x: 240, y: 376 },
+    { x: 120, y: 282 },
+    { x: 260, y: 258 },
+    { x: 400, y: 282 },
+];
+
+/** 章节面板 */
+const PANEL_WIDTH = THEME.design.width - THEME.spacing.lg * 2;
+const PANEL_HEIGHT = 570;
+const PANEL_PADDING = THEME.spacing.lg;
+const PANEL_TEXT_WIDTH = PANEL_WIDTH - PANEL_PADDING * 2;
+const PANEL_TITLE_HEIGHT = THEME.fontSize.heading + THEME.spacing.xs;
+const PANEL_TAGLINE_HEIGHT = THEME.fontSize.caption + THEME.spacing.xs;
+const GRID_COLS = 6;
+const GRID_ROWS = 4;
+const GRID_COL_STEP = 76;
+const GRID_ROW_STEP = 76;
+const GRID_CENTER_Y = 8;
+const NODE_RADIUS = 19;
+const NODE_HIT = 48;
+const STAR_SIZE = 8;
+const STAR_GAP = 4;
+const PANEL_BUTTON_WIDTH = 220;
+const PANEL_BUTTON_HEIGHT = 58;
+
+type NodeState = 'cleared' | 'next' | 'playable' | 'locked';
+
+interface SiteView {
+    readonly chapter: number;
+    readonly root: Node;
+    readonly badge: Graphics;
+    readonly emblem: Sprite;
+    readonly progress: Graphics;
+    readonly lock: Node;
+    readonly lockSprite: Sprite;
+    readonly pulse: Node;
+    readonly pulseOpacity: UIOpacity;
+}
+
+interface LevelNode {
     readonly slot: number;
     readonly root: Node;
-    readonly panel: Sprite;
-    readonly number: Label;
-    readonly starsGroup: Node;
+    readonly ring: Graphics;
+    readonly core: Node;
+    readonly coreSprite: Sprite;
     readonly stars: Sprite[];
     readonly lock: Node;
     readonly lockSprite: Sprite;
-    readonly button: Button;
 }
 
-type CellState = 'cleared' | 'next' | 'playable' | 'locked';
+function currentChapter(): number {
+    const save = services().save.get();
+    const clamped = Math.min(Math.max(0, save.unlockedIndex), LEVELS.length - 1);
+    return LEVELS[clamped].chapterIndex;
+}
 
-function cellState(stars: number, unlocked: boolean, isNext: boolean): CellState {
+/** 章节徽章：第 9/10 章的巢穴 / 星门没有独立徽章，轮转回真实系统徽章 */
+function chapterEmblem(chapter: ChapterDef): string {
+    if (SYSTEMS[chapter.regionSystemId] !== undefined) {
+        return systemEmblem(chapter.regionSystemId);
+    }
+    const fallback = SYSTEM_ORDER[chapter.index % SYSTEM_ORDER.length];
+    return systemEmblem(fallback);
+}
+
+function chapterStats(chapterIndex: number): { cleared: number; stars: number } {
+    const save = services().save.get();
+    let cleared = 0;
+    let stars = 0;
+    const start = chapterIndex * LEVELS_PER_CHAPTER;
+    for (let i = 0; i < LEVELS_PER_CHAPTER; i++) {
+        const level = LEVELS[start + i];
+        if (level === undefined) {
+            continue;
+        }
+        const value = save.stars[level.id] ?? 0;
+        if (value > 0) {
+            cleared += 1;
+            stars += value;
+        }
+    }
+    return { cleared, stars };
+}
+
+function nodeState(stars: number, unlocked: boolean, isNext: boolean): NodeState {
     if (stars > 0) {
         return 'cleared';
     }
@@ -90,29 +164,16 @@ function cellState(stars: number, unlocked: boolean, isNext: boolean): CellState
     return unlocked ? 'playable' : 'locked';
 }
 
-function panelColor(state: CellState): Color {
-    if (state === 'cleared') {
-        return new Color(110, 220, 235, 255);
-    }
-    if (state === 'next') {
-        return new Color(255, 196, 96, 255);
-    }
-    if (state === 'playable') {
-        return new Color(230, 240, 255, 255);
-    }
-    return new Color(92, 108, 140, 255);
-}
-
 export class LevelSelectView implements View {
     readonly id: ViewId = 'levelSelect';
     readonly node: Node;
 
     private readonly router: ViewRouter;
-    private readonly cells: LevelCell[] = [];
-    private readonly chapterLabel: Label;
-    private readonly summaryLabel: Label;
-    private readonly prevButton: TextButton;
-    private readonly nextButton: TextButton;
+    private readonly sites: SiteView[] = [];
+    private readonly levelNodes: LevelNode[] = [];
+    private chapterLayer!: Node;
+    private chapterTitle!: Label;
+    private chapterTagline!: Label;
     private chapterIndex = 0;
 
     constructor(parent: Node, router: ViewRouter) {
@@ -121,8 +182,8 @@ export class LevelSelectView implements View {
         const root = createFullScreen('LevelSelectView', parent);
         this.node = root;
 
-        const bgNode = createFullScreen('bgMap', root);
-        addSprite(bgNode, services().assets.getSpriteFrame(UI_ASSET.bgMap));
+        const bgNode = createFullScreen('bgPlanet', root);
+        addSprite(bgNode, services().assets.getSpriteFrame(UI_ASSET.bgPlanetMap));
 
         const title = createNode('title', root);
         addLabel(title, STRINGS.title_level_select, {
@@ -136,139 +197,22 @@ export class LevelSelectView implements View {
         });
         place(title, CENTER_X, TITLE_Y);
 
-        const chapterNode = createNode('chapter', root);
-        this.chapterLabel = addLabel(chapterNode, '', {
-            fontSize: THEME.fontSize.heading,
-            color: THEME.color.accent,
-            bold: true,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: CHAPTER_TEXT_WIDTH,
-            height: THEME.fontSize.heading + THEME.spacing.xs,
-        });
-        place(chapterNode, CENTER_X, CHAPTER_Y);
-
-        const summaryNode = createNode('summary', root);
-        this.summaryLabel = addLabel(summaryNode, '', {
+        const subtitle = createNode('subtitle', root);
+        addLabel(subtitle, '棘原星 · 选择着陆点', {
             fontSize: THEME.fontSize.tiny,
             color: THEME.color.textSecondary,
             hAlign: HorizontalTextAlignment.CENTER,
             vAlign: VerticalTextAlignment.CENTER,
-            width: CHAPTER_TEXT_WIDTH,
+            width: THEME.design.width,
             height: THEME.fontSize.tiny + THEME.spacing.sm,
         });
-        place(summaryNode, CENTER_X, SUMMARY_Y);
+        place(subtitle, CENTER_X, SUBTITLE_Y);
 
-        this.prevButton = new TextButton(
-            root,
-            STRINGS.codex_prev_page,
-            () => {
-                this.setChapter(this.chapterIndex - 1);
-            },
-            {
-                width: ARROW_WIDTH,
-                height: ARROW_HEIGHT,
-                variant: 'secondary',
-                textColor: THEME.color.textPrimary,
-                fontSize: THEME.fontSize.heading,
-            },
-        );
-        this.prevButton.place(ARROW_X, CHAPTER_Y);
+        this.buildRoute(root);
+        this.buildSites(root);
+        this.chapterIndex = currentChapter();
+        this.buildChapterLayer(root);
 
-        this.nextButton = new TextButton(
-            root,
-            STRINGS.codex_next_page,
-            () => {
-                this.setChapter(this.chapterIndex + 1);
-            },
-            {
-                width: ARROW_WIDTH,
-                height: ARROW_HEIGHT,
-                variant: 'secondary',
-                textColor: THEME.color.textPrimary,
-                fontSize: THEME.fontSize.heading,
-            },
-        );
-        this.nextButton.place(THEME.design.width - ARROW_X, CHAPTER_Y);
-
-        this.buildGrid(root);
-        this.buildBottom(root);
-
-        this.node.active = false;
-    }
-
-    show(): void {
-        this.node.active = true;
-        this.setChapter(chapterOfNextLevel());
-    }
-
-    hide(): void {
-        this.node.active = false;
-    }
-
-    dispose(): void {
-        this.node.destroy();
-    }
-
-    private buildGrid(root: Node): void {
-        for (let row = 0; row < ROWS; row++) {
-            for (let column = 0; column < COLS; column++) {
-                const slot = row * COLS + column;
-                this.cells.push(this.createCell(root, slot, column, row));
-            }
-        }
-    }
-
-    private createCell(root: Node, slot: number, column: number, row: number): LevelCell {
-        const cell = createNode(`cell_${slot}`, root);
-        setSize(cell, CELL_WIDTH, CELL_HEIGHT);
-        place(
-            cell,
-            CENTER_X + (column - (COLS - 1) / 2) * COL_STEP,
-            GRID_TOP - row * ROW_STEP,
-        );
-        const panel = addNineSliceSprite(
-            cell,
-            services().assets.getSpriteFrame(UI_ASSET.panel),
-            UI_PANEL_INSET,
-        );
-
-        const numberNode = createNode('number', cell);
-        const number = addLabel(numberNode, '', {
-            fontSize: THEME.fontSize.heading,
-            color: THEME.color.textPrimary,
-            bold: true,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: CELL_WIDTH,
-            height: THEME.fontSize.heading + THEME.spacing.xs,
-        });
-        setPos(numberNode, 0, NUMBER_Y);
-
-        const starsGroup = createNode('stars', cell);
-        const stars: Sprite[] = [];
-        for (let i = 0; i < 3; i++) {
-            const star = createNode(`star_${i}`, starsGroup);
-            setSize(star, STAR_SIZE, STAR_SIZE);
-            setPos(star, (i - 1) * STAR_STEP, 0);
-            stars.push(addSprite(star, null));
-        }
-        setPos(starsGroup, 0, STAR_Y);
-
-        const lock = createNode('lock', cell);
-        setSize(lock, LOCK_SIZE, LOCK_SIZE);
-        setPos(lock, 0, NUMBER_Y);
-        const lockSprite = addSprite(lock, null);
-        lock.active = false;
-
-        const button = addButton(cell, () => {
-            this.enterSlot(slot);
-        });
-
-        return { slot, root: cell, panel, number, starsGroup, stars, lock, lockSprite, button };
-    }
-
-    private buildBottom(root: Node): void {
         const backButton = new TextButton(
             root,
             STRINGS.btn_back,
@@ -276,84 +220,225 @@ export class LevelSelectView implements View {
                 this.router.show('home');
             },
             {
-                width: BUTTON_WIDTH,
-                height: BUTTON_HEIGHT,
+                width: BOTTOM_WIDTH,
+                height: BOTTOM_HEIGHT,
                 variant: 'secondary',
                 textColor: THEME.color.textPrimary,
             },
         );
-        backButton.place(CENTER_X - BUTTON_WIDTH / 2 - THEME.spacing.sm, BUTTON_Y);
+        backButton.place(CENTER_X, BOTTOM_Y);
 
-        const codexParams: CodexParams = { back: 'levelSelect' };
-        const codexButton = new TextButton(
-            root,
-            STRINGS.btn_codex,
-            () => {
-                this.router.show('codex', codexParams);
-            },
-            {
-                width: BUTTON_WIDTH,
-                height: BUTTON_HEIGHT,
-                variant: 'secondary',
-                textColor: THEME.color.textPrimary,
-            },
-        );
-        codexButton.place(CENTER_X + BUTTON_WIDTH / 2 + THEME.spacing.sm, BUTTON_Y);
+        this.node.active = false;
     }
 
-    private setChapter(index: number): void {
-        this.chapterIndex = Math.min(CHAPTERS.length - 1, Math.max(0, index));
-        this.prevButton.setEnabled(this.chapterIndex > 0);
-        this.nextButton.setEnabled(this.chapterIndex < CHAPTERS.length - 1);
+    show(): void {
+        this.node.active = true;
+        this.closeChapter();
+        this.chapterIndex = currentChapter();
         this.refresh();
     }
 
-    private refresh(): void {
-        const assets = services().assets;
-        const save = services().save.get();
-        const chapter = CHAPTERS[this.chapterIndex];
-        const start = chapter.index * LEVELS_PER_CHAPTER;
+    hide(): void {
+        this.closeChapter();
+        this.node.active = false;
+    }
 
-        let cleared = 0;
-        let starsTotal = 0;
-        for (let i = 0; i < LEVELS_PER_CHAPTER; i++) {
-            const level = LEVELS[start + i];
-            if (level === undefined) {
+    dispose(): void {
+        this.stopPulses();
+        this.node.destroy();
+    }
+
+    /** 着陆点之间的虚线路线（Graphics 以节点中心为原点，这里换算成设计坐标） */
+    private buildRoute(root: Node): void {
+        const route = createNode('route', root);
+        setSize(route, THEME.design.width, THEME.design.height);
+        const g = route.addComponent(Graphics);
+        g.fillColor = new Color(63, 214, 224, 90);
+        g.lineWidth = 2;
+        const ox = -THEME.design.width / 2;
+        const oy = -THEME.design.height / 2;
+        for (let i = 0; i < SITES.length - 1; i++) {
+            const from = SITES[i];
+            const to = SITES[i + 1];
+            const dx = to.x - from.x;
+            const dy = to.y - from.y;
+            const length = Math.hypot(dx, dy);
+            const dots = Math.max(3, Math.floor(length / 16));
+            for (let d = 1; d < dots; d++) {
+                const t = d / dots;
+                g.circle(ox + from.x + dx * t, oy + from.y + dy * t, 2);
+            }
+        }
+        g.fill();
+    }
+
+    private buildSites(root: Node): void {
+        for (let i = 0; i < CHAPTERS.length; i++) {
+            const site = SITES[i];
+            if (site === undefined) {
                 continue;
             }
-            const stars = save.stars[level.id] ?? 0;
-            if (stars > 0) {
-                cleared += 1;
-                starsTotal += stars;
+            const chapter = CHAPTERS[i];
+            const siteNode = createNode(`site_${i}`, root);
+            setSize(siteNode, SITE_BUTTON_SIZE, SITE_BUTTON_SIZE);
+            place(siteNode, site.x, site.y);
+
+            const pulse = createNode('pulse', siteNode);
+            const pulseGraphics = pulse.addComponent(Graphics);
+            pulseGraphics.strokeColor = THEME.color.accent;
+            pulseGraphics.lineWidth = 3;
+            pulseGraphics.circle(0, 0, SITE_RADIUS + 7);
+            pulseGraphics.stroke();
+            const pulseOpacity = pulse.addComponent(UIOpacity);
+            pulseOpacity.opacity = 160;
+            pulse.active = false;
+
+            const badgeNode = createNode('badge', siteNode);
+            setSize(badgeNode, SITE_BUTTON_SIZE, SITE_BUTTON_SIZE);
+            const badge = badgeNode.addComponent(Graphics);
+            badge.fillColor = new Color(9, 16, 32, 235);
+            badge.strokeColor = THEME.color.primary;
+            badge.lineWidth = 3;
+            badge.circle(0, 0, SITE_RADIUS);
+            badge.fill();
+            badge.stroke();
+
+            const emblemNode = createNode('emblem', siteNode);
+            setSize(emblemNode, SITE_EMBLEM, SITE_EMBLEM);
+            const emblem = addSprite(emblemNode, services().assets.getSpriteFrame(chapterEmblem(chapter)));
+
+            const nameNode = createNode('name', siteNode);
+            addLabel(nameNode, chapter.name, {
+                fontSize: THEME.fontSize.tiny,
+                color: THEME.color.textPrimary,
+                bold: true,
+                hAlign: HorizontalTextAlignment.CENTER,
+                vAlign: VerticalTextAlignment.CENTER,
+                width: 130,
+                height: THEME.fontSize.tiny + THEME.spacing.xs,
+            });
+            setPos(nameNode, 0, SITE_NAME_Y);
+
+            const progressNode = createNode('progress', siteNode);
+            const progress = progressNode.addComponent(Graphics);
+            progressNode.setPosition(0, SITE_BAR_Y, 0);
+
+            const lockNode = createNode('lock', siteNode);
+            setSize(lockNode, 18, 18);
+            setPos(lockNode, SITE_RADIUS - 6, SITE_RADIUS - 6);
+            const lockSprite = addSprite(lockNode, null);
+            lockNode.active = false;
+
+            addButton(badgeNode, () => {
+                this.openChapter(i);
+            }, { scaleOnPress: true });
+
+            this.sites.push({ chapter: i, root: siteNode, badge, emblem, progress, lock: lockNode, lockSprite, pulse, pulseOpacity });
+        }
+    }
+
+    /** 章节面板：24 个无编号节点 */
+    private buildChapterLayer(root: Node): void {
+        const frame = createPopupFrame('chapterPanel', root, PANEL_WIDTH, PANEL_HEIGHT);
+        this.chapterLayer = frame.root;
+        this.chapterLayer.active = false;
+
+        const titleNode = createNode('chapterTitle', frame.panel);
+        this.chapterTitle = addLabel(titleNode, '', {
+            fontSize: THEME.fontSize.heading,
+            color: THEME.color.textPrimary,
+            bold: true,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: PANEL_TEXT_WIDTH,
+            height: PANEL_TITLE_HEIGHT,
+        });
+        setPos(titleNode, 0, PANEL_HEIGHT / 2 - PANEL_PADDING - PANEL_TITLE_HEIGHT / 2);
+
+        const taglineNode = createNode('chapterTagline', frame.panel);
+        this.chapterTagline = addLabel(taglineNode, '', {
+            fontSize: THEME.fontSize.caption,
+            color: THEME.color.textSecondary,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: PANEL_TEXT_WIDTH,
+            height: PANEL_TAGLINE_HEIGHT,
+        });
+        setPos(taglineNode, 0, PANEL_HEIGHT / 2 - PANEL_PADDING - PANEL_TITLE_HEIGHT - 16);
+
+        for (let row = 0; row < GRID_ROWS; row++) {
+            for (let col = 0; col < GRID_COLS; col++) {
+                const slot = row * GRID_COLS + col;
+                this.levelNodes.push(this.createLevelNode(frame.panel, slot, col, row));
             }
         }
 
-        this.chapterLabel.string = `第 ${chapter.index + 1} 章 · ${chapter.name}`;
-        this.summaryLabel.string =
-            `${cleared}/${LEVELS_PER_CHAPTER} 已完成 · 星章 ${starsTotal}/${LEVELS_PER_CHAPTER * 3}`;
+        const back = new TextButton(
+            frame.panel,
+            '返回星图',
+            () => {
+                this.closeChapter();
+            },
+            {
+                width: PANEL_BUTTON_WIDTH,
+                height: PANEL_BUTTON_HEIGHT,
+                variant: 'secondary',
+                textColor: THEME.color.textPrimary,
+            },
+        );
+        setPos(back.node, 0, -PANEL_HEIGHT / 2 + PANEL_PADDING + PANEL_BUTTON_HEIGHT / 2);
+    }
 
-        for (const cell of this.cells) {
-            const level = LEVELS[start + cell.slot];
-            if (level === undefined) {
-                continue;
-            }
-            const stars = save.stars[level.id] ?? 0;
-            const unlocked = level.index <= save.unlockedIndex;
-            const isNext = level.index === save.unlockedIndex && stars === 0;
-            const state = cellState(stars, unlocked, isNext);
+    private createLevelNode(parent: Node, slot: number, col: number, row: number): LevelNode {
+        const node = createNode(`level_${slot}`, parent);
+        setSize(node, NODE_HIT, NODE_HIT);
+        setPos(
+            node,
+            (col - (GRID_COLS - 1) / 2) * GRID_COL_STEP,
+            GRID_CENTER_Y + (GRID_ROWS - 1) / 2 * GRID_ROW_STEP - row * GRID_ROW_STEP,
+        );
 
-            cell.panel.color = panelColor(state);
-            cell.number.string = String(level.index + 1);
-            cell.number.color = state === 'locked' ? THEME.color.textDim : THEME.color.panelDeep;
-            cell.button.interactable = state !== 'locked';
-            cell.starsGroup.active = state !== 'locked';
-            cell.lock.active = state === 'locked';
-            cell.lockSprite.spriteFrame = assets.getSpriteFrame(UI_ASSET.iconLock);
+        const ring = node.addComponent(Graphics);
 
-            for (let i = 0; i < cell.stars.length; i++) {
-                const path = i < stars ? UI_ASSET.iconStarOn : UI_ASSET.iconStarOff;
-                cell.stars[i].spriteFrame = assets.getSpriteFrame(path);
-            }
+        const core = createNode('core', node);
+        setSize(core, NODE_RADIUS * 2, NODE_RADIUS * 2);
+        const coreSprite = addSprite(core, null);
+
+        const stars: Sprite[] = [];
+        for (let i = 0; i < 3; i++) {
+            const star = createNode(`star_${i}`, node);
+            setSize(star, STAR_SIZE, STAR_SIZE);
+            setPos(star, (i - 1) * (STAR_SIZE + STAR_GAP), -NODE_RADIUS - 12);
+            stars.push(addSprite(star, null));
+        }
+
+        const lock = createNode('lock', node);
+        setSize(lock, 20, 20);
+        const lockSprite = addSprite(lock, null);
+        lock.active = false;
+
+        addButton(node, () => {
+            this.enterSlot(slot);
+        }, { scaleOnPress: true });
+
+        return { slot, root: node, ring, core, coreSprite, stars, lock, lockSprite };
+    }
+
+    private openChapter(index: number): void {
+        const maxChapter = currentChapter();
+        if (index > maxChapter) {
+            return;
+        }
+        this.chapterIndex = index;
+        this.chapterLayer.active = true;
+        this.chapterTitle.string = CHAPTERS[index].name;
+        this.chapterTagline.string = CHAPTERS[index].tagline;
+        this.refreshChapter();
+    }
+
+    private closeChapter(): void {
+        if (this.chapterLayer !== undefined) {
+            this.chapterLayer.active = false;
         }
     }
 
@@ -362,14 +447,142 @@ export class LevelSelectView implements View {
         if (level === undefined) {
             return;
         }
+        const save = services().save.get();
+        if (level.index > save.unlockedIndex) {
+            return;
+        }
         const params: GameParams = { levelId: level.id };
         this.router.show('game', params);
     }
-}
 
-/** 存档进度落在哪一章：关卡选择默认打开这一章 */
-function chapterOfNextLevel(): number {
-    const save = services().save.get();
-    const index = Math.min(Math.max(0, save.unlockedIndex), LEVELS.length - 1);
-    return LEVELS[index].chapterIndex;
+    private refresh(): void {
+        this.stopPulses();
+        const maxChapter = currentChapter();
+        for (const site of this.sites) {
+            const stats = chapterStats(site.chapter);
+            const unlocked = site.chapter <= maxChapter;
+            const active = site.chapter === maxChapter;
+            const cleared = stats.cleared >= LEVELS_PER_CHAPTER;
+
+            site.emblem.color = unlocked
+                ? new Color(255, 255, 255, 235)
+                : new Color(110, 128, 160, 140);
+            // Graphics 的 fill / stroke 是立即绘制的，改颜色后必须重画一遍
+            const badge = site.badge;
+            const edge = cleared
+                ? THEME.color.primary
+                : active
+                  ? THEME.color.accent
+                  : unlocked
+                    ? THEME.color.textSecondary
+                    : THEME.color.line;
+            badge.clear();
+            badge.fillColor = new Color(9, 16, 32, 235);
+            badge.strokeColor = edge;
+            badge.lineWidth = 3;
+            badge.circle(0, 0, SITE_RADIUS);
+            badge.fill();
+            badge.stroke();
+            site.lock.active = !unlocked;
+            site.lockSprite.spriteFrame = services().assets.getSpriteFrame(UI_ASSET.iconLock);
+
+            // 细进度条：宽度按本章通关比例
+            const g = site.progress;
+            g.clear();
+            g.fillColor = new Color(8, 14, 28, 220);
+            g.rect(-SITE_BAR_WIDTH / 2, -SITE_BAR_HEIGHT / 2, SITE_BAR_WIDTH, SITE_BAR_HEIGHT);
+            g.fill();
+            if (stats.cleared > 0) {
+                g.fillColor = cleared ? THEME.color.primary : THEME.color.accent;
+                const w = (SITE_BAR_WIDTH * stats.cleared) / LEVELS_PER_CHAPTER;
+                g.rect(-SITE_BAR_WIDTH / 2, -SITE_BAR_HEIGHT / 2, w, SITE_BAR_HEIGHT);
+                g.fill();
+            }
+
+            if (active) {
+                site.pulse.active = true;
+                Tween.stopAllByTarget(site.pulse);
+                Tween.stopAllByTarget(site.pulseOpacity);
+                site.pulse.setScale(1, 1, 1);
+                site.pulseOpacity.opacity = 190;
+                tween(site.pulse)
+                    .to(0.9, { scale: new Vec3(1.14, 1.14, 1) })
+                    .to(0.9, { scale: new Vec3(1, 1, 1) })
+                    .union()
+                    .repeatForever()
+                    .start();
+            } else {
+                site.pulse.active = false;
+            }
+        }
+    }
+
+    private refreshChapter(): void {
+        const save = services().save.get();
+        const start = this.chapterIndex * LEVELS_PER_CHAPTER;
+        for (const node of this.levelNodes) {
+            const level = LEVELS[start + node.slot];
+            if (level === undefined) {
+                continue;
+            }
+            const stars = save.stars[level.id] ?? 0;
+            const unlocked = level.index <= save.unlockedIndex;
+            const isNext = level.index === save.unlockedIndex && stars === 0;
+            const state = nodeState(stars, unlocked, isNext);
+
+            const g = node.ring;
+            g.clear();
+            if (state === 'cleared') {
+                g.fillColor = new Color(63, 214, 224, 235);
+                g.circle(0, 0, NODE_RADIUS);
+                g.fill();
+            } else if (state === 'next') {
+                g.fillColor = THEME.color.accent;
+                g.circle(0, 0, NODE_RADIUS);
+                g.fill();
+            } else if (state === 'playable') {
+                g.fillColor = new Color(18, 28, 48, 230);
+                g.circle(0, 0, NODE_RADIUS);
+                g.fill();
+                g.strokeColor = THEME.color.primary;
+                g.lineWidth = UI_STROKE_WIDTH;
+                g.circle(0, 0, NODE_RADIUS);
+                g.stroke();
+            } else {
+                g.fillColor = new Color(12, 18, 32, 210);
+                g.circle(0, 0, NODE_RADIUS);
+                g.fill();
+                g.strokeColor = THEME.color.line;
+                g.lineWidth = UI_STROKE_WIDTH;
+                g.circle(0, 0, NODE_RADIUS);
+                g.stroke();
+            }
+
+            node.core.active = state === 'cleared' || state === 'next';
+            if (node.core.active) {
+                setSize(node.core, 12, 12);
+                node.coreSprite.spriteFrame = services().assets.getSpriteFrame(UI_ASSET.iconStarOn);
+                node.coreSprite.color = new Color(255, 255, 255, 235);
+            }
+
+            node.lock.active = state === 'locked';
+            node.lockSprite.spriteFrame = services().assets.getSpriteFrame(UI_ASSET.iconLock);
+
+            node.stars.forEach((star, i) => {
+                star.node.active = state !== 'locked';
+                star.spriteFrame = services().assets.getSpriteFrame(
+                    i < stars ? UI_ASSET.iconStarOn : UI_ASSET.iconStarOff,
+                );
+            });
+        }
+    }
+
+    private stopPulses(): void {
+        for (const site of this.sites) {
+            Tween.stopAllByTarget(site.pulse);
+            Tween.stopAllByTarget(site.pulseOpacity);
+            site.pulse.active = false;
+            site.pulse.setScale(1, 1, 1);
+        }
+    }
 }

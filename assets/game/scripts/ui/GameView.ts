@@ -19,6 +19,7 @@ import {
     Sprite,
     Tween,
     tween,
+    UIOpacity,
     VerticalTextAlignment,
     warn,
 } from 'cc';
@@ -35,7 +36,6 @@ import { LevelController, LevelEvents } from '../game/LevelController';
 import { THEME } from './theme';
 import {
     addLabel,
-    addNineSliceSprite,
     addSprite,
     createNode,
     setPos,
@@ -55,7 +55,6 @@ import {
     place,
     TextButton,
     UI_ASSET,
-    UI_PANEL_INSET,
     VerticalStack,
     View,
     ViewRouter,
@@ -66,7 +65,6 @@ export interface GameParams {
     levelId: string;
 }
 
-const TRAY_OPACITY = 200;
 const NOTICE_WIDTH = THEME.design.width - THEME.spacing.lg * 2;
 const NOTICE_PADDING = THEME.spacing.lg;
 const NOTICE_TEXT_WIDTH = NOTICE_WIDTH - NOTICE_PADDING * 2;
@@ -102,6 +100,7 @@ export class GameView implements View {
     private readonly tray: Node;
     private readonly boardSprite: Sprite;
     private readonly bgSprite: Sprite;
+    private readonly shipGlow: Sprite;
     private readonly hud: GameHud;
     private readonly takeoff: TakeoffSequence;
     private readonly threat: ThreatLayer;
@@ -163,17 +162,51 @@ export class GameView implements View {
             }
         };
 
-        if (level.index === LEVELS.length - 1) {
-            // 最后一关：完整起飞演出 → 结语界面 → 结算
-            this.takeoff.playFull(() => {
-                if (token === this.session) {
-                    this.openEpilogue(showResult);
-                }
-            });
-        } else {
-            this.takeoff.playShort(showResult);
-        }
+        // 先把装好的船体点亮，给一次明确的成就反馈，再进入起飞 / 结算
+        this.lightShip(() => {
+            if (token !== this.session) {
+                return;
+            }
+            if (level.index === LEVELS.length - 1) {
+                // 最后一关：完整起飞演出 → 结语界面 → 结算
+                this.takeoff.playFull(() => {
+                    if (token === this.session) {
+                        this.openEpilogue(showResult);
+                    }
+                });
+            } else {
+                this.takeoff.playShort(showResult);
+            }
+        });
     };
+
+    /** 全部零件装好：船体辉光渐入 + 一次金色闪光，然后回调进入演出 */
+    private lightShip(onDone: () => void): void {
+        const opacity = this.shipGlow.node.getComponent(UIOpacity);
+        if (opacity === null) {
+            onDone();
+            return;
+        }
+        Tween.stopAllByTarget(opacity);
+        opacity.opacity = 0;
+        const token = this.session;
+        tween(opacity)
+            .to(0.35, { opacity: 255 })
+            .delay(0.35)
+            .call(() => {
+                if (token === this.session) {
+                    onDone();
+                }
+            })
+            .start();
+        spawnFx(
+            this.node,
+            'win',
+            THEME.board.x - THEME.design.width / 2,
+            THEME.board.y - THEME.design.height / 2,
+            { scale: 1.35 },
+        );
+    }
 
     /** 胜利结算面板 */
     private openWinResult(payload: LevelEvents['won']): void {
@@ -265,17 +298,17 @@ export class GameView implements View {
         setSize(board, THEME.board.width, THEME.board.height);
         place(board, THEME.board.x, THEME.board.y);
         this.board = board;
-        this.boardSprite = addSprite(board, null);
+        // 装配板不再是一块面板，而是飞船的破损段；槽位直接嵌在船体上
+        this.boardSprite = addSprite(board, services().assets.getSpriteFrame(UI_ASSET.shipWreck));
+        const glowNode = createNode('shipGlow', board);
+        setSize(glowNode, THEME.board.width, THEME.board.height);
+        this.shipGlow = addSprite(glowNode, services().assets.getSpriteFrame(UI_ASSET.shipGlow), {
+            opacity: 0,
+        });
 
         const tray = createNode('tray', root);
         setSize(tray, THEME.tray.width, THEME.tray.height);
         place(tray, THEME.tray.x, THEME.tray.y);
-        addNineSliceSprite(
-            tray,
-            services().assets.getSpriteFrame(UI_ASSET.panel),
-            UI_PANEL_INSET,
-            { opacity: TRAY_OPACITY },
-        );
         this.tray = tray;
 
         this.hud = new GameHud(root, {
@@ -333,8 +366,6 @@ export class GameView implements View {
 
     /** 背景就绪后再建控制器与剧情，剧情插画可以直接从这张背景上裁 */
     private openLevel(level: LevelDef): void {
-        this.boardSprite.spriteFrame = services().assets.getSpriteFrame(UI_ASSET.bgBoard);
-
         const controller = new LevelController(this.board, this.tray, this.dragLayer);
         this.controller = controller;
         this.subscribe(controller);
@@ -506,6 +537,7 @@ export class GameView implements View {
         this.session += 1;
         this.takeoff.reset();
         this.threat.reset();
+        this.resetShipGlow();
 
         const controller = this.controller;
         if (controller !== null) {
@@ -531,7 +563,18 @@ export class GameView implements View {
     /** 重玩本关：先把演出移走 / 淡出的装配内容复位，再让控制器重建关卡 */
     private restartLevel(): void {
         this.takeoff.reset();
+        this.resetShipGlow();
         this.controller?.retry();
+    }
+
+    /** 船体点亮状态复位（切关 / 重玩时） */
+    private resetShipGlow(): void {
+        const opacity = this.shipGlow.node.getComponent(UIOpacity);
+        if (opacity === null) {
+            return;
+        }
+        Tween.stopAllByTarget(opacity);
+        opacity.opacity = 0;
     }
 
     /** 结语界面：起飞演出结束后显示，点击「继续」后进入结算 */

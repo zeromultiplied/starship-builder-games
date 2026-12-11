@@ -20,7 +20,6 @@ import {
     nextCombo,
     shuffle,
     starsFor,
-    trayLayout,
 } from '../assets/game/scripts/core/rules';
 import { generateLevel, LEVELS, mulberry32 } from '../assets/game/scripts/core/levelgen';
 import { buildSlots, distributeRows } from '../assets/game/scripts/config/ship';
@@ -30,16 +29,6 @@ import { CHAPTERS, LEVELS_PER_CHAPTER, TOTAL_LEVELS } from '../assets/game/scrip
 const COMBO_STEP = 3;
 /** 每次连击奖励增加的秒数（与 COMBO_BONUS_SECONDS 一致） */
 const COMBO_SECONDS = 1;
-
-/** 托盘中相邻零件允许的最大间距来源：最宽零件 + THEME.spacing.md */
-function maxGapOf(maxPartSize: number): number {
-    return maxPartSize + 20;
-}
-
-/** 浮点比较：托盘的间距是除出来的，不能直接用 === 判等 */
-function closeTo(actual: number, expected: number, message: string): void {
-    ok(Math.abs(actual - expected) < 1e-9, `${message}：期望 ${expected}，实际 ${actual}`);
-}
 
 /** 确定性随机源（mulberry32）：同一个种子必须给出同一串数，洗牌才可复现 */
 function seeded(seed: number): () => number {
@@ -124,46 +113,6 @@ test('放错扣时：正常扣 2 秒', () => {
 test('放错扣时：扣成负数被夹到 0', () => {
     equal(applyWrongPenalty(1, 2), 0);
     equal(applyWrongPenalty(0, 2), 0);
-});
-
-// ---------------------------------------------------------------- 托盘排布
-
-test('托盘：只有 1 个零件时居中且没有间距', () => {
-    const layout = trayLayout(1, 600, 104, maxGapOf(104));
-    equal(layout.gap, 0);
-    deepStrictEqual(layout.xs, [0]);
-});
-
-test('托盘：6 个零件按托盘宽度均分，整体居中', () => {
-    const layout = trayLayout(6, 600, 104, maxGapOf(104));
-    equal(layout.xs.length, 6);
-    // (600 - 104) / 5 = 99.2，小于上限 124，所以取均分结果
-    closeTo(layout.gap, 99.2, '6 个零件的间距');
-    closeTo(layout.xs[0], -248, '最左托位');
-    closeTo(layout.xs[5], 248, '最右托位');
-    for (let i = 1; i < layout.xs.length; i++) {
-        closeTo(layout.xs[i] - layout.xs[i - 1], layout.gap, `第 ${i} 个间隔`);
-    }
-});
-
-test('托盘：零件少时间距被上限压住', () => {
-    // 2 个零件均分会算出 496，但上限是「最宽零件 + 一个间距」= 124
-    const layout = trayLayout(2, 600, 104, maxGapOf(104));
-    equal(layout.gap, maxGapOf(104));
-    deepStrictEqual(layout.xs, [-62, 62]);
-});
-
-test('托盘：零件宽度接近托盘宽时贴边不溢出', () => {
-    const trayWidth = 600;
-    const maxPartSize = 592;
-    const layout = trayLayout(6, trayWidth, maxPartSize, maxGapOf(maxPartSize));
-    closeTo(layout.gap, 1.6, '几乎没有余量时的间距');
-    closeTo(layout.xs[0], -4, '最左托位');
-    closeTo(layout.xs[5], 4, '最右托位');
-    ok(
-        Math.abs(layout.xs[0]) + maxPartSize / 2 <= trayWidth / 2 + 1e-9,
-        '最左托位的零件越过了托盘边界',
-    );
 });
 
 // ---------------------------------------------------------------- 洗牌
