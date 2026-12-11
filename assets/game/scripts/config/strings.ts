@@ -97,6 +97,9 @@ export const STRINGS: Record<string, string> = {
   settings_volume_high: '高',
   settings_on: '开',
   settings_off: '关',
+  settings_health_title: '健康游戏忠告',
+  settings_health_body:
+    '抵制不良游戏，拒绝盗版游戏。\n注意自我保护，谨防受骗上当。\n适度游戏益脑，沉迷游戏伤身。\n合理安排时间，享受健康生活。',
 
   // ---- 加载 ----
   loading_failed_title: '资源加载失败',

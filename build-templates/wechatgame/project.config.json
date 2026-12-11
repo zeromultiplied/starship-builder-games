@@ -11,8 +11,8 @@
     },
     "compileType": "game",
     "libVersion": "widelyUsed",
-    "appid": "",
-    "projectname": "",
+    "appid": "touristappid",
+    "projectname": "星际修船匠",
     "condition": {
         "search": {
             "current": -1,

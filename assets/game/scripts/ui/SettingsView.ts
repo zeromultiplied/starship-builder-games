@@ -6,7 +6,7 @@
  * 三档音量按钮文案取 STRINGS 的低 / 中 / 高。
  */
 
-import { HorizontalTextAlignment, Node, VerticalTextAlignment } from 'cc';
+import { HorizontalTextAlignment, Node, Overflow, VerticalTextAlignment } from 'cc';
 import { bus } from '../core/EventBus';
 import { SettingsData } from '../core/SaveService';
 import { services } from '../core/Services';
@@ -35,13 +35,20 @@ const VOLUME_LABELS: readonly string[] = [
     STRINGS.settings_volume_high,
 ];
 const VOLUME_BUTTON_WIDTH = (TEXT_WIDTH - GAP * (VOLUME_STEPS.length - 1)) / VOLUME_STEPS.length;
+/** 健康游戏忠告：提审硬性要求，固定在面板底部展示 */
+const HEALTH_TITLE_HEIGHT = THEME.fontSize.caption;
+const HEALTH_BODY_LINE = THEME.fontSize.tiny + 2;
+const HEALTH_BODY_HEIGHT = HEALTH_BODY_LINE * 4;
+const HEALTH_TIP_HEIGHT = HEALTH_TITLE_HEIGHT + THEME.spacing.xs + HEALTH_BODY_HEIGHT;
 const PANEL_HEIGHT =
     PADDING * 2 +
     TITLE_HEIGHT +
     ROW_HEIGHT * 3 +
     LINE_HEIGHT +
     ROW_HEIGHT * 2 +
-    GAP * 6;
+    GAP * 6 +
+    THEME.spacing.md +
+    HEALTH_TIP_HEIGHT;
 
 interface ToggleRow {
     readonly key: ToggleKey;
@@ -115,6 +122,32 @@ export class SettingsView {
             { width: TEXT_WIDTH, height: ROW_HEIGHT },
         );
         setPos(confirm.node, 0, stack.next(ROW_HEIGHT, 0));
+
+        // 健康游戏忠告（监管要求，游戏内必须可见）
+        const healthTitle = createNode('healthTitle', frame.panel);
+        addLabel(healthTitle, STRINGS.settings_health_title, {
+            fontSize: THEME.fontSize.caption,
+            color: THEME.color.textSecondary,
+            bold: true,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: TEXT_WIDTH,
+            height: HEALTH_TITLE_HEIGHT,
+        });
+        setPos(healthTitle, 0, stack.next(HEALTH_TITLE_HEIGHT, THEME.spacing.xs));
+
+        const healthBody = createNode('healthBody', frame.panel);
+        addLabel(healthBody, STRINGS.settings_health_body, {
+            fontSize: THEME.fontSize.tiny,
+            color: THEME.color.textDim,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            lineHeight: HEALTH_BODY_LINE,
+            overflow: Overflow.CLAMP,
+            width: TEXT_WIDTH,
+            height: HEALTH_BODY_HEIGHT,
+        });
+        setPos(healthBody, 0, stack.next(HEALTH_BODY_HEIGHT, 0));
 
         this.refresh();
     }
