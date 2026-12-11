@@ -24,12 +24,13 @@ import {
 } from 'cc';
 import { ViewId } from '../core/EventBus';
 import { STORY_CROP, levelArt } from '../config/art';
-import { LEVELS, LEVEL_ORDER, LevelDef } from '../config/levels';
-import { SYSTEMS, SystemDef } from '../config/ship';
+import { LevelDef, CHAPTERS } from '../config/levels';
+import { LEVELS } from '../core/levelgen';
 import { STRINGS } from '../config/strings';
 import { services } from '../core/Services';
 import { spawnFx } from '../fx/Flipbook';
 import { TakeoffSequence } from '../fx/TakeoffSequence';
+import { ThreatLayer } from '../fx/ThreatLayer';
 import { LevelController, LevelEvents } from '../game/LevelController';
 import { THEME } from './theme';
 import {
@@ -81,11 +82,6 @@ const TOAST_Y = THEME.design.height - THEME.hud.height - THEME.spacing.xl;
 /** toast 停留时长（秒） */
 const TOAST_DURATION = 1.5;
 
-function systemName(systemId: string): string {
-    const system: SystemDef | undefined = SYSTEMS[systemId];
-    return system === undefined ? systemId : system.name;
-}
-
 function readLevelId(params: unknown): string {
     if (typeof params === 'object' && params !== null) {
         const value = (params as Partial<GameParams>).levelId;
@@ -108,6 +104,7 @@ export class GameView implements View {
     private readonly bgSprite: Sprite;
     private readonly hud: GameHud;
     private readonly takeoff: TakeoffSequence;
+    private readonly threat: ThreatLayer;
 
     private controller: LevelController | null = null;
     private level: LevelDef | null = null;
@@ -125,6 +122,8 @@ export class GameView implements View {
 
     private readonly handleSnapshot = (payload: LevelEvents['snapshot']): void => {
         this.hud.apply(payload);
+        const threat = this.level === null ? 0 : this.level.threat;
+        this.threat.update(payload, threat);
     };
 
     private readonly handleHint = (_payload: LevelEvents['hint']): void => {
@@ -137,7 +136,7 @@ export class GameView implements View {
         if (level === null) {
             return;
         }
-        const slot = SYSTEMS[level.systemId]?.slots.find((item) => item.id === payload.slotId);
+        const slot = level.slots.find((item) => item.id === payload.slotId);
         if (slot === undefined) {
             return;
         }
@@ -184,7 +183,7 @@ export class GameView implements View {
         }
         this.closeResult();
 
-        const nextId = LEVEL_ORDER[level.index + 1];
+        const nextId = level.index + 1 < LEVELS.length ? LEVELS[level.index + 1].id : undefined;
         const codexParams: CodexParams = { back: 'levelSelect' };
         this.result = new ResultView(this.node, {
             mode: 'win',
@@ -193,7 +192,6 @@ export class GameView implements View {
             maxCombo: payload.maxCombo,
             newParts: payload.newParts,
             hasNext: nextId !== undefined,
-            skipped: payload.skipped,
             onNext: () => {
                 this.closeResult();
                 if (nextId !== undefined) {
@@ -217,19 +215,20 @@ export class GameView implements View {
 
     private readonly handleFailed = (payload: LevelEvents['failed']): void => {
         this.closeResult();
-        // 复活 / 跳过都要走广告：面板先留着，等 revived / won 事件到了再关
+        // 复活要等广告结果：面板先留着，等 revived 事件到了再关
         this.result = new ResultView(this.node, {
             mode: 'fail',
             canRevive: payload.canRevive,
             onRevive: () => {
                 this.controller?.revive();
             },
-            onSkip: () => {
-                this.controller?.skip();
-            },
             onRetry: () => {
                 this.closeResult();
                 this.restartLevel();
+            },
+            onBack: () => {
+                this.closeResult();
+                this.router.show('levelSelect');
             },
         });
     };
@@ -258,6 +257,9 @@ export class GameView implements View {
         // 关卡背景：进入某关时按需加载，离开时释放
         const bgNode = createFullScreen('bgLevel', root);
         this.bgSprite = addSprite(bgNode, null);
+
+        // 威胁层：压在外星生物与暗角之间，位于背景之后装配板之前
+        this.threat = new ThreatLayer(root);
 
         const board = createNode('board', root);
         setSize(board, THEME.board.width, THEME.board.height);
@@ -338,12 +340,12 @@ export class GameView implements View {
         this.subscribe(controller);
         this.hud.bind(controller);
 
-        const art = levelArt(level.systemId);
+        const art = this.chapterArt(level);
         const illustration = services().assets.cropFrame(art.bg, STORY_CROP);
         this.story = new StoryView(
             this.node,
             level.systemId,
-            systemName(level.systemId),
+            level.title,
             level.story,
             () => {
                 this.story = null;
@@ -353,9 +355,15 @@ export class GameView implements View {
         );
     }
 
+    /** 章节背景：第 9/10 章用巢穴与星门，其余章节用系统背景 */
+    private chapterArt(level: LevelDef): ReturnType<typeof levelArt> {
+        const chapter = CHAPTERS[level.chapterIndex];
+        return levelArt(chapter === undefined ? level.systemId : chapter.regionSystemId);
+    }
+
     /** 加载本关背景：已缓存就直接用，未缓存则加载并记账，离开关卡时释放 */
     private loadBackground(level: LevelDef): Promise<void> {
-        const path = levelArt(level.systemId).bg;
+        const path = this.chapterArt(level).bg;
         const cached = services().assets.getSpriteFrame(path);
         if (cached !== null) {
             this.bgSprite.spriteFrame = cached;
@@ -367,6 +375,9 @@ export class GameView implements View {
             () => {
                 if (token === this.session) {
                     this.bgSprite.spriteFrame = services().assets.getSpriteFrame(path);
+                } else {
+                    // 加载期间已切关 / 离开：归还引用
+                    services().assets.release([path]);
                 }
             },
             (err: unknown) => {
@@ -494,6 +505,7 @@ export class GameView implements View {
     private teardown(): void {
         this.session += 1;
         this.takeoff.reset();
+        this.threat.reset();
 
         const controller = this.controller;
         if (controller !== null) {

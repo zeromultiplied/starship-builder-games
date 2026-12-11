@@ -2,9 +2,8 @@
  * 结算面板（scripts/ui/ResultView.ts）
  *
  * 胜利态与失败态两种布局，由构造参数（ResultData.mode）决定；按钮回调由 GameView 传入，
- * 面板自身不关闭（由 GameView 负责 close()，以便复活 / 跳过走广告时面板能等到结果）。
- * 胜利态在 skipped === true 时标题换成「已跳过本关」。
- * 失败态的「复活」在 canRevive === false 时置灰不可点。
+ * 面板自身不关闭（由 GameView 负责 close()，以便复活走广告时面板能等到结果）。
+ * 失败态只提供复活 / 重试 / 回营地，没有跳关。
  */
 
 import {
@@ -64,8 +63,6 @@ export interface WinResultData {
     maxCombo: number;
     newParts: string[];
     hasNext: boolean;
-    /** 通过「跳过」道具直接过关 */
-    skipped: boolean;
     onNext: () => void;
     onReplay: () => void;
     onCodex: () => void;
@@ -76,8 +73,8 @@ export interface FailResultData {
     mode: 'fail';
     canRevive: boolean;
     onRevive: () => void;
-    onSkip: () => void;
     onRetry: () => void;
+    onBack: () => void;
 }
 
 export type ResultData = WinResultData | FailResultData;
@@ -130,7 +127,7 @@ export class ResultView {
         this.addTitle(
             panel,
             stack,
-            data.skipped ? STRINGS.result_skipped : STRINGS.result_win_title,
+            STRINGS.result_win_title,
             THEME.color.primary,
         );
 
@@ -176,10 +173,13 @@ export class ResultView {
             setSize(iconsRow, TEXT_WIDTH, PART_ICON_SIZE);
             setPos(iconsRow, 0, stack.next(PART_ICON_SIZE, GAP));
             const count = data.newParts.length;
+            // 最多可能一次解锁 10 件：超过 5 件时自动缩小图标间距与尺寸，避免挤出面板
+            const step = Math.min(PART_ICON_STEP, TEXT_WIDTH / Math.max(1, count));
+            const iconSize = Math.min(PART_ICON_SIZE, step * 0.9);
             for (let i = 0; i < count; i++) {
                 const icon = createNode(`part_${i}`, iconsRow);
-                setSize(icon, PART_ICON_SIZE, PART_ICON_SIZE);
-                setPos(icon, (i - (count - 1) / 2) * PART_ICON_STEP, 0);
+                setSize(icon, iconSize, iconSize);
+                setPos(icon, (i - (count - 1) / 2) * step, 0);
                 addNineSliceSprite(
                     icon,
                     assets.getSpriteFrame(UI_ASSET.btnSquare),
@@ -188,14 +188,16 @@ export class ResultView {
                 // 一个节点只能挂一个渲染组件：Sprite 必须放在子节点上，
                 // 否则会和上面的 Graphics 冲突而被引擎拒绝添加，导致贴图不显示
                 const iconImage = createNode('image', icon);
-                setSize(iconImage, PART_ICON_SIZE, PART_ICON_SIZE);
+                setSize(iconImage, iconSize * 0.82, iconSize * 0.82);
                 addSprite(iconImage, assets.getSpriteFrame(partSpritePath(data.newParts[i])));
             }
 
             this.addCaption(
                 panel,
                 stack,
-                data.newParts.map(partName).join('、'),
+                count > 5
+                    ? `${partName(data.newParts[0])} 等 ${count} 件`
+                    : data.newParts.map(partName).join('、'),
             );
         }
 
@@ -234,10 +236,16 @@ export class ResultView {
         setPos(revive.node, 0, stack.next(BUTTON_HEIGHT, GAP));
         revive.setEnabled(data.canRevive);
 
-        const skip = new TextButton(
+        const retry = new TextButton(panel, STRINGS.btn_retry, data.onRetry, {
+            width: BUTTON_WIDTH,
+            height: BUTTON_HEIGHT,
+        });
+        setPos(retry.node, 0, stack.next(BUTTON_HEIGHT, GAP));
+
+        const back = new TextButton(
             panel,
-            STRINGS.btn_skip_level,
-            data.onSkip,
+            STRINGS.btn_back,
+            data.onBack,
             {
                 width: BUTTON_WIDTH,
                 height: BUTTON_HEIGHT,
@@ -246,13 +254,7 @@ export class ResultView {
                 textColor: THEME.color.textPrimary,
             },
         );
-        setPos(skip.node, 0, stack.next(BUTTON_HEIGHT, GAP));
-
-        const retry = new TextButton(panel, STRINGS.btn_retry, data.onRetry, {
-            width: BUTTON_WIDTH,
-            height: BUTTON_HEIGHT,
-        });
-        setPos(retry.node, 0, stack.next(BUTTON_HEIGHT, 0));
+        setPos(back.node, 0, stack.next(BUTTON_HEIGHT, 0));
     }
 
     private addTitle(

@@ -6,7 +6,7 @@
  *   额度 = 0：走 services().ads.requestRewarded(placement)，
  *             只有 Completed 才 +1 并立即生效（先 +1 再消耗 1，净效果为「用掉一次」）；
  *             Cancelled / Failed 不发放任何奖励
- *   四个道具（含 skip）走同一条规则
+ *   三个道具走同一条规则
  *
  * 道具的具体效果由 PowerupHost（LevelController）实现，这里只管额度与广告流程。
  * 广告流程进行中不接受第二次请求，避免连点重复发奖。
@@ -21,7 +21,6 @@ export const AD_PLACEMENT: Record<PowerupId | 'revive', string> = {
     hint: 'powerup_hint',
     addTime: 'powerup_addTime',
     assist: 'powerup_assist',
-    skip: 'skip_level',
     revive: 'revive',
 };
 

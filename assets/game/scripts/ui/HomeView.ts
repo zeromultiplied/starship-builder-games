@@ -1,91 +1,151 @@
 /**
- * 主界面（scripts/ui/HomeView.ts）
+ * 营地主页（scripts/ui/HomeView.ts）
  *
- * 徽记 + 标题 + 开始游戏（→ levelSelect）+ 图鉴（→ codex）+ 设置（弹出 SettingsView）。
- * 背景沿用 App 铺的 bg_space，主界面不再叠第二张全屏图。
+ * 剧情化主页：背景是阿岚在棘原星的营地（圆窗外的异星夜空 + 工作台），
+ * 上层放三块信息：顶部状态条（氧气 / 零件 / 信号）、当前章节卡、下一目标；
+ * 主按钮「继续修船」直接进入下一关，底部是关卡 / 图鉴 / 设置三个入口。
+ *
+ * 背景图按需加载、离开即释放：640×960 解码后约 2.4MB，不放进启动预加载。
  */
 
-import { Graphics, HorizontalTextAlignment, Node, Vec3, VerticalTextAlignment, tween } from 'cc';
+import {
+    HorizontalTextAlignment,
+    Label,
+    Node,
+    Overflow,
+    Sprite,
+    VerticalTextAlignment,
+    warn,
+} from 'cc';
 import { ViewId } from '../core/EventBus';
+import { CHAPTERS, LEVELS_PER_CHAPTER } from '../config/levels';
+import { LEVELS } from '../core/levelgen';
+import { PARTS } from '../config/parts';
 import { STRINGS } from '../config/strings';
-import { THEME } from './theme';
-import { addLabel, addSprite, createNode, setSize } from './UIKit';
-import type { CodexParams } from './CodexView';
-import { SettingsView } from './SettingsView';
-import { createFullScreen, place, TextButton, UI_ASSET, View, ViewRouter } from './ViewRouter';
 import { services } from '../core/Services';
+import { THEME } from './theme';
+import {
+    addLabel,
+    addNineSliceSprite,
+    addSprite,
+    createNode,
+    setPos,
+    setSize,
+} from './UIKit';
+import type { CodexParams } from './CodexView';
+import type { GameParams } from './GameView';
+import { SettingsView } from './SettingsView';
+import {
+    createFullScreen,
+    place,
+    TextButton,
+    UI_ASSET,
+    UI_PANEL_INSET,
+    View,
+    ViewRouter,
+} from './ViewRouter';
 
 const CENTER_X = THEME.design.width / 2;
-const CENTER_Y = THEME.design.height / 2;
+const CHIP_WIDTH = 186;
+const CHIP_HEIGHT = 56;
+const CHIP_Y = 884;
+const CHIP_ICON = 30;
+const CHAPTER_CARD_Y = 736;
+const CHAPTER_CARD_WIDTH = THEME.design.width - THEME.spacing.lg * 2;
+const CHAPTER_CARD_HEIGHT = 188;
+const CARD_PADDING = THEME.spacing.md;
+const CARD_TEXT_WIDTH = CHAPTER_CARD_WIDTH - CARD_PADDING * 2;
+const OBJECTIVE_Y = 588;
+const CONTINUE_Y = 452;
+const CONTINUE_WIDTH = 380;
+const CONTINUE_HEIGHT = 96;
+const NAV_Y = 96;
+const NAV_WIDTH = 170;
+const NAV_HEIGHT = 70;
+const NAV_STEP = NAV_WIDTH + THEME.spacing.md;
 
-const EMBLEM_SIZE = 196;
-const EMBLEM_Y = CENTER_Y + 258;
-const TITLE_Y = CENTER_Y + 128;
-const SUBTITLE_Y = CENTER_Y + 46;
-const RULE_Y = CENTER_Y + 84;
-const START_Y = CENTER_Y - 52;
-const SMALL_Y = CENTER_Y - 158;
-const SMALL_WIDTH = 174;
-const SMALL_HEIGHT = 68;
-const FOOTER_Y = 92;
+interface StatusChip {
+    readonly label: Label;
+}
 
 export class HomeView implements View {
     readonly id: ViewId = 'home';
     readonly node: Node;
 
+    private readonly router: ViewRouter;
+    private readonly bgSprite: Sprite;
+    private readonly chips: StatusChip[] = [];
+    private readonly chapterName: Label;
+    private readonly chapterTagline: Label;
+    private readonly chapterProgress: Label;
+    private readonly objective: Label;
+    private readonly continueButton: TextButton;
+
     private settings: SettingsView | null = null;
+    /** 本界面自己加载的主页背景：离开时成对释放 */
+    private ownedBackground: string | null = null;
+    private loadingToken = 0;
 
     constructor(parent: Node, router: ViewRouter) {
+        this.router = router;
+
         const root = createFullScreen('HomeView', parent);
         this.node = root;
 
-        const emblemNode = createNode('emblem', root);
-        setSize(emblemNode, EMBLEM_SIZE, EMBLEM_SIZE);
-        addSprite(emblemNode, services().assets.getSpriteFrame(UI_ASSET.logoEmblem));
-        place(emblemNode, CENTER_X, EMBLEM_Y);
-        // 极慢的上下浮动，让静态主页有一点呼吸感
-        tween(emblemNode)
-            .to(2.6, { position: new Vec3(emblemNode.position.x, emblemNode.position.y + 7, 0) }, { easing: 'sineInOut' })
-            .to(2.6, { position: new Vec3(emblemNode.position.x, emblemNode.position.y - 7, 0) }, { easing: 'sineInOut' })
-            .union()
-            .repeatForever()
-            .start();
+        const bgNode = createFullScreen('bgStoryHome', root);
+        this.bgSprite = addSprite(bgNode, null);
 
-        // 标题压在星球上时靠一层硬阴影保证可读性（Label 没有描边）
-        const titleShadow = createNode('titleShadow', root);
-        addLabel(titleShadow, STRINGS.title_home, {
-            fontSize: THEME.fontSize.hero,
-            color: THEME.color.shadow,
-            bold: true,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: THEME.design.width,
-            height: THEME.fontSize.hero + THEME.spacing.md,
+        // 顶部三块状态：氧气 / 零件 / 信号
+        this.chips.push(this.createChip(root, CENTER_X - CHIP_WIDTH - THEME.spacing.sm, UI_ASSET.iconO2));
+        this.chips.push(this.createChip(root, CENTER_X, UI_ASSET.iconAssist));
+        this.chips.push(this.createChip(root, CENTER_X + CHIP_WIDTH + THEME.spacing.sm, UI_ASSET.iconSignal));
+
+        // 章节卡
+        const card = createNode('chapterCard', root);
+        setSize(card, CHAPTER_CARD_WIDTH, CHAPTER_CARD_HEIGHT);
+        place(card, CENTER_X, CHAPTER_CARD_Y);
+        addNineSliceSprite(card, services().assets.getSpriteFrame(UI_ASSET.panel), UI_PANEL_INSET, {
+            opacity: 214,
         });
-        place(titleShadow, CENTER_X + 3, TITLE_Y - 4);
 
-        const title = createNode('title', root);
-        addLabel(title, STRINGS.title_home, {
-            fontSize: THEME.fontSize.hero,
+        const cardTitle = createNode('chapterTitle', card);
+        this.chapterName = addLabel(cardTitle, '', {
+            fontSize: THEME.fontSize.heading,
+            color: THEME.color.accent,
+            bold: true,
+            hAlign: HorizontalTextAlignment.LEFT,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: CARD_TEXT_WIDTH,
+            height: THEME.fontSize.heading + THEME.spacing.xs,
+        });
+        setPos(cardTitle, 0, CHAPTER_CARD_HEIGHT / 2 - CARD_PADDING - THEME.fontSize.heading / 2);
+
+        const tagline = createNode('chapterTagline', card);
+        this.chapterTagline = addLabel(tagline, '', {
+            fontSize: THEME.fontSize.caption,
+            color: THEME.color.textSecondary,
+            hAlign: HorizontalTextAlignment.LEFT,
+            vAlign: VerticalTextAlignment.TOP,
+            overflow: Overflow.CLAMP,
+            width: CARD_TEXT_WIDTH,
+            height: THEME.fontSize.caption * 2 + THEME.spacing.xs,
+        });
+        setPos(tagline, 0, CHAPTER_CARD_HEIGHT / 2 - CARD_PADDING - THEME.fontSize.heading - THEME.spacing.md);
+
+        const progress = createNode('chapterProgress', card);
+        this.chapterProgress = addLabel(progress, '', {
+            fontSize: THEME.fontSize.body,
             color: THEME.color.textPrimary,
-            bold: true,
-            hAlign: HorizontalTextAlignment.CENTER,
+            hAlign: HorizontalTextAlignment.LEFT,
             vAlign: VerticalTextAlignment.CENTER,
-            width: THEME.design.width,
-            height: THEME.fontSize.hero + THEME.spacing.md,
+            width: CARD_TEXT_WIDTH,
+            height: THEME.fontSize.body,
         });
-        place(title, CENTER_X, TITLE_Y);
+        setPos(progress, 0, -CHAPTER_CARD_HEIGHT / 2 + CARD_PADDING);
 
-        const rule = createNode('titleRule', root);
-        setSize(rule, 132, 2);
-        const ruleGraphics = rule.addComponent(Graphics);
-        ruleGraphics.fillColor = THEME.color.accent;
-        ruleGraphics.rect(-66, -1, 132, 2);
-        ruleGraphics.fill();
-        place(rule, CENTER_X, RULE_Y);
-
-        const subtitle = createNode('subtitle', root);
-        addLabel(subtitle, STRINGS.home_subtitle, {
+        // 下一目标
+        const objectiveNode = createNode('objective', root);
+        this.objective = addLabel(objectiveNode, '', {
             fontSize: THEME.fontSize.tiny,
             color: THEME.color.textSecondary,
             hAlign: HorizontalTextAlignment.CENTER,
@@ -93,77 +153,100 @@ export class HomeView implements View {
             width: THEME.design.width,
             height: THEME.fontSize.tiny + THEME.spacing.sm,
         });
-        place(subtitle, CENTER_X, SUBTITLE_Y);
+        place(objectiveNode, CENTER_X, OBJECTIVE_Y);
 
-        const startButton = new TextButton(
+        this.continueButton = new TextButton(
             root,
-            STRINGS.btn_start,
+            STRINGS.home_continue,
             () => {
-                router.show('levelSelect');
+                this.enterNextLevel();
             },
-            { width: 360, height: 86, fontSize: THEME.fontSize.heading, variant: 'primary' },
+            { width: CONTINUE_WIDTH, height: CONTINUE_HEIGHT, fontSize: THEME.fontSize.heading, variant: 'primary' },
         );
-        startButton.place(CENTER_X, START_Y);
+        this.continueButton.place(CENTER_X, CONTINUE_Y);
 
-        const codexParams: CodexParams = { back: 'home' };
-        const codexButton = new TextButton(
-            root,
-            STRINGS.btn_codex,
-            () => {
-                router.show('codex', codexParams);
-            },
-            {
-                width: SMALL_WIDTH,
-                height: SMALL_HEIGHT,
-                variant: 'secondary',
-                textColor: THEME.color.textPrimary,
-                fontSize: THEME.fontSize.body,
-            },
-        );
-        codexButton.place(CENTER_X - SMALL_WIDTH / 2 - THEME.spacing.xs, SMALL_Y);
-
-        const settingsButton = new TextButton(
-            root,
-            STRINGS.btn_settings,
-            () => {
-                this.openSettings();
-            },
-            {
-                width: SMALL_WIDTH,
-                height: SMALL_HEIGHT,
-                variant: 'secondary',
-                textColor: THEME.color.textPrimary,
-                fontSize: THEME.fontSize.body,
-            },
-        );
-        settingsButton.place(CENTER_X + SMALL_WIDTH / 2 + THEME.spacing.xs, SMALL_Y);
-
-        const footer = createNode('footer', root);
-        addLabel(footer, STRINGS.home_footer, {
-            fontSize: THEME.fontSize.tiny,
-            color: THEME.color.textDim,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: THEME.design.width,
-            height: THEME.fontSize.tiny + THEME.spacing.sm,
-        });
-        place(footer, CENTER_X, FOOTER_Y);
+        // 底部导航
+        const navs: Array<{ text: string; handler: () => void }> = [
+            { text: STRINGS.home_nav_levels, handler: () => this.router.show('levelSelect') },
+            { text: STRINGS.home_nav_codex, handler: () => this.openCodex() },
+            { text: STRINGS.home_nav_settings, handler: () => this.openSettings() },
+        ];
+        for (let i = 0; i < navs.length; i++) {
+            const item = navs[i];
+            const button = new TextButton(
+                root,
+                item.text,
+                () => {
+                    item.handler();
+                },
+                {
+                    width: NAV_WIDTH,
+                    height: NAV_HEIGHT,
+                    variant: 'secondary',
+                    textColor: THEME.color.textPrimary,
+                    fontSize: THEME.fontSize.body,
+                },
+            );
+            button.place(CENTER_X + (i - 1) * NAV_STEP, NAV_Y);
+        }
 
         this.node.active = false;
     }
 
     show(): void {
         this.node.active = true;
+        this.refresh();
+        this.loadBackground();
     }
 
     hide(): void {
         this.closeSettings();
+        this.loadingToken += 1;
+        this.releaseBackground();
         this.node.active = false;
     }
 
     dispose(): void {
         this.closeSettings();
+        this.loadingToken += 1;
+        this.releaseBackground();
         this.node.destroy();
+    }
+
+    /** 刷新状态条、章节卡与下一目标 */
+    private refresh(): void {
+        const save = services().save.get();
+        const total = LEVELS.length;
+        const nextIndex = Math.min(Math.max(0, save.unlockedIndex), total - 1);
+        const next = LEVELS[nextIndex];
+        const chapter = CHAPTERS[next.chapterIndex];
+        const starsInChapter = countChapterStars(chapter.index, save.stars);
+        const clearedInChapter = countChapterCleared(chapter.index, save.stars);
+        const levelInChapter = next.index - chapter.index * LEVELS_PER_CHAPTER + 1;
+
+        this.chips[0].label.string = `${STRINGS.home_o2} 63%`;
+        this.chips[1].label.string = `${STRINGS.home_parts} ${save.codex.length}/${Object.keys(PARTS).length}`;
+        this.chips[2].label.string = `${STRINGS.home_signal} ${chapter.index + 1}/${CHAPTERS.length}`;
+
+        this.chapterName.string = `第 ${chapter.index + 1} 章 · ${chapter.name}`;
+        this.chapterTagline.string = chapter.tagline;
+        this.chapterProgress.string =
+            `${clearedInChapter}/${LEVELS_PER_CHAPTER} 已完成 · 星章 ${starsInChapter}/${LEVELS_PER_CHAPTER * 3}`;
+
+        this.objective.string =
+            `${STRINGS.home_objective}：第 ${next.index + 1} 关（本章第 ${levelInChapter} 关）· ${next.title}`;
+    }
+
+    private enterNextLevel(): void {
+        const save = services().save.get();
+        const index = Math.min(Math.max(0, save.unlockedIndex), LEVELS.length - 1);
+        const params: GameParams = { levelId: LEVELS[index].id };
+        this.router.show('game', params);
+    }
+
+    private openCodex(): void {
+        const params: CodexParams = { back: 'home' };
+        this.router.show('codex', params);
     }
 
     private openSettings(): void {
@@ -180,4 +263,95 @@ export class HomeView implements View {
         this.settings.close();
         this.settings = null;
     }
+
+    /** 背景按需加载：命中缓存直接用，否则加载后赋值；离开时先摘 spriteFrame 再释放 */
+    private loadBackground(): void {
+        const assets = services().assets;
+        const path = UI_ASSET.storyHome;
+        const cached = assets.getSpriteFrame(path);
+        if (cached !== null) {
+            this.bgSprite.spriteFrame = cached;
+            return;
+        }
+        this.loadingToken += 1;
+        const token = this.loadingToken;
+        this.ownedBackground = path;
+        void assets.preload([path]).then(
+            () => {
+                if (token !== this.loadingToken) {
+                    // 加载期间已经离开：把刚拿到的引用还回去，避免泄漏
+                    assets.release([path]);
+                    return;
+                }
+                this.bgSprite.spriteFrame = assets.getSpriteFrame(path);
+            },
+            (err: unknown) => {
+                warn('[HomeView] 主页背景加载失败', err);
+            },
+        );
+    }
+
+    private releaseBackground(): void {
+        const path = this.ownedBackground;
+        if (path === null) {
+            return;
+        }
+        this.ownedBackground = null;
+        this.bgSprite.spriteFrame = null;
+        services().assets.release([path]);
+    }
+
+    private createChip(root: Node, x: number, iconPath: string): StatusChip {
+        const chip = createNode('chip', root);
+        setSize(chip, CHIP_WIDTH, CHIP_HEIGHT);
+        place(chip, x, CHIP_Y);
+        addNineSliceSprite(chip, services().assets.getSpriteFrame(UI_ASSET.panel), UI_PANEL_INSET, {
+            opacity: 200,
+        });
+
+        const iconNode = createNode('icon', chip);
+        setSize(iconNode, CHIP_ICON, CHIP_ICON);
+        setPos(iconNode, -CHIP_WIDTH / 2 + THEME.spacing.sm + CHIP_ICON / 2, 0);
+        addSprite(iconNode, services().assets.getSpriteFrame(iconPath));
+
+        const labelNode = createNode('label', chip);
+        const label = addLabel(labelNode, '', {
+            fontSize: THEME.fontSize.tiny,
+            color: THEME.color.textPrimary,
+            hAlign: HorizontalTextAlignment.LEFT,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: CHIP_WIDTH - CHIP_ICON - THEME.spacing.sm * 2,
+            height: CHIP_HEIGHT,
+        });
+        setPos(labelNode, CHIP_ICON / 2 + THEME.spacing.xs, 0);
+        return { label };
+    }
+}
+
+function countChapterStars(chapterIndex: number, stars: Record<string, number>): number {
+    let total = 0;
+    const start = chapterIndex * LEVELS_PER_CHAPTER;
+    for (let i = start; i < start + LEVELS_PER_CHAPTER; i++) {
+        const level = LEVELS[i];
+        if (level === undefined) {
+            continue;
+        }
+        total += stars[level.id] ?? 0;
+    }
+    return total;
+}
+
+function countChapterCleared(chapterIndex: number, stars: Record<string, number>): number {
+    let total = 0;
+    const start = chapterIndex * LEVELS_PER_CHAPTER;
+    for (let i = start; i < start + LEVELS_PER_CHAPTER; i++) {
+        const level = LEVELS[i];
+        if (level === undefined) {
+            continue;
+        }
+        if ((stars[level.id] ?? 0) > 0) {
+            total += 1;
+        }
+    }
+    return total;
 }

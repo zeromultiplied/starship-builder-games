@@ -1,8 +1,8 @@
 /**
  * 关卡 HUD（scripts/ui/GameHud.ts）
  *
- * 顶部计时（紧迫时变警示色）+ 四个道具按钮（显示剩余额度）+ 暂停按钮，
- * 装配板上沿与 HUD 之间的空档放连击计数（「连击 ×N」，连击上涨时缩放弹入）。
+ * 顶部计时（紧迫时变警示色）+ 三个道具按钮（显示剩余额度）+ 暂停按钮，
+ * 计时下方显示「修复进度 x/y」，装配板上沿与 HUD 之间的空档放连击计数。
  * 道具点击直接调 LevelController.usePowerup；暂停回调由 GameView 传入。
  * HUD 只占 THEME.hud 区域与连击那一行，不会遮挡装配板与托盘。
  * 界面上不出现「该把哪个零件放到哪」的引导，全部靠槽位框的大小推理。
@@ -35,13 +35,12 @@ import {
 } from './UIKit';
 import { createFullScreen, formatClock, place, UI_ASSET, UI_SQUARE_INSET } from './ViewRouter';
 
-const POWERUP_ORDER: readonly PowerupId[] = ['hint', 'addTime', 'assist', 'skip'];
+const POWERUP_ORDER: readonly PowerupId[] = ['hint', 'addTime', 'assist'];
 
 const POWERUP_ICON: Record<PowerupId, string> = {
     hint: UI_ASSET.iconHint,
     addTime: UI_ASSET.iconAddTime,
     assist: UI_ASSET.iconAssist,
-    skip: UI_ASSET.iconSkip,
 };
 
 const ROW_Y = THEME.hud.y;
@@ -58,8 +57,8 @@ const TIMER_RIGHT = POWERUP_FIRST_X - BUTTON_SIZE / 2 - THEME.spacing.xs;
 const TIMER_WIDTH = TIMER_RIGHT - TIMER_LEFT;
 const TIMER_X = (TIMER_LEFT + TIMER_RIGHT) / 2;
 const TIMER_HEIGHT = THEME.fontSize.title;
-const REVIVE_HEIGHT = THEME.fontSize.tiny;
-const REVIVE_Y = ROW_Y - TIMER_HEIGHT / 2 - THEME.spacing.xs - REVIVE_HEIGHT / 2;
+const PROGRESS_HEIGHT = THEME.fontSize.tiny;
+const PROGRESS_Y = ROW_Y - TIMER_HEIGHT / 2 - THEME.spacing.xs - PROGRESS_HEIGHT / 2;
 const PULSE_SCALE = 1.25;
 const PULSE_DURATION = TUNING.snapDuration;
 
@@ -91,7 +90,7 @@ export class GameHud {
 
     private readonly handlers: HudHandlers;
     private readonly timer: Label;
-    private readonly revive: Label;
+    private readonly progress: Label;
     private readonly combo: Label;
     private readonly pauseSprite: Sprite;
     private readonly powerups: Record<PowerupId, PowerupButton>;
@@ -128,16 +127,16 @@ export class GameHud {
         });
         place(timerNode, TIMER_X, ROW_Y);
 
-        const reviveNode = createNode('revive', root);
-        this.revive = addLabel(reviveNode, '', {
+        const progressNode = createNode('progress', root);
+        this.progress = addLabel(progressNode, '', {
             fontSize: THEME.fontSize.tiny,
             color: THEME.color.textSecondary,
             hAlign: HorizontalTextAlignment.CENTER,
             vAlign: VerticalTextAlignment.CENTER,
             width: TIMER_WIDTH,
-            height: REVIVE_HEIGHT,
+            height: PROGRESS_HEIGHT,
         });
-        place(reviveNode, TIMER_X, REVIVE_Y);
+        place(progressNode, TIMER_X, PROGRESS_Y);
 
         const comboNode = createNode('combo', root);
         this.combo = addLabel(comboNode, '', {
@@ -171,7 +170,6 @@ export class GameHud {
             hint: this.createPowerupButton('hint'),
             addTime: this.createPowerupButton('addTime'),
             assist: this.createPowerupButton('assist'),
-            skip: this.createPowerupButton('skip'),
         };
     }
 
@@ -191,7 +189,7 @@ export class GameHud {
         for (const id of POWERUP_ORDER) {
             this.powerups[id].count.string = String(Math.max(0, Math.floor(snapshot.powerups[id])));
         }
-        this.revive.string = `${STRINGS.powerup_revive} ×${Math.max(0, Math.floor(snapshot.reviveLeft))}`;
+        this.progress.string = `${STRINGS.level_progress} ${snapshot.placedCount}/${snapshot.partTotal}`;
     }
 
     /** 提示道具的 HUD 反馈：提示图标脉冲一下（槽位与零件高亮由玩法层负责） */

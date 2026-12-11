@@ -1379,6 +1379,292 @@ def story_art():
     finish(end_img, 64, RES / "story" / "story_end.png")
 
 
+# ---------------------------------------------------------------- 剧情主页 / 新章节 / 威胁层
+
+
+def _circle_night(size: int, seed: int) -> Image.Image:
+    """圆窗里的异星夜空：渐变、星点、巨行星与兽眼。"""
+    night = gradient("#040A1E", "#0A1E38").crop((160, 60, 160 + size, 60 + size))
+    d = ImageDraw.Draw(night)
+    rng = random.Random(seed)
+    for _ in range(70):
+        x = rng.uniform(8, size - 8)
+        y = rng.uniform(8, size - 8)
+        r = rng.choice((1, 1, 1, 2))
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(220, 240, 255, rng.randint(120, 230)))
+    # 巨行星的一部分从窗口边缘探进来
+    d.ellipse([size * 0.52, size * 0.08, size * 1.12, size * 0.68],
+              fill=rgb("#2A5A7A"), outline=rgb("#6FE0F0"), width=2)
+    d.ellipse([size * 0.58, size * 0.16, size * 1.04, size * 0.60], fill=rgb("#3C7A96"))
+    # 远处山脊
+    d.polygon([(0, size * 0.82), (size * 0.2, size * 0.66), (size * 0.42, size * 0.80),
+               (size * 0.62, size * 0.62), (size, size * 0.78), (size, size),
+               (0, size)], fill=rgb("#0A1220"))
+    # 兽眼：两盏橙色的小灯
+    for ex, ey in ((size * 0.24, size * 0.55), (size * 0.34, size * 0.57)):
+        for k, a in ((6, 26), (3, 130), (1, 255)):
+            d.ellipse([ex - k, ey - k, ex + k, ey + k], fill=(255, 170, 60, a))
+    return night
+
+
+def scene_story_home(path: Path):
+    """营地主页：圆窗外的异星夜空 + 工作台 + 阿岚的剪影。"""
+    img = gradient("#16100C", "#2A1A13")
+
+    # 后半间：墙面木纹与地板
+    def walls(p: Pen):
+        for x in range(0, W + 40, 90):
+            p.line([(x, 0), (x + 24, H)], fill=(74, 48, 30, 60), width=2)
+        p.rect([0, 742, W, H], fill="#20150F")
+        p.line([(0, 742), (W, 742)], fill="#4A2E1C", width=5)
+        for x in range(0, W + 80, 80):
+            p.line([(x, 742), (x - 40, H)], fill=(58, 36, 22, 120), width=2)
+
+    img = draw_layer(img, walls)
+
+    # 圆窗：把夜空切成圆形贴进去
+    size = 320
+    night = _circle_night(size, 77)
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, size, size), fill=255)
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    layer.paste(night, (160, 140), mask)
+    img = Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
+
+    # 窗框与铆钉
+    def frame(p: Pen):
+        p.circle(320, 300, 176, fill=None, outline="#0A1224", width=20)
+        p.circle(320, 300, 168, fill=None, outline="#5A6E92", width=8)
+        p.circle(320, 300, 160, fill=None, outline="#C08A4A", width=3)
+        for i in range(12):
+            a = math.tau * i / 12
+            p.circle(320 + math.cos(a) * 172, 300 + math.sin(a) * 172, 4, fill="#2A3450")
+
+    img = draw_layer(img, frame)
+
+    # 吊灯：暖光锥 + 灯罩
+    def lamp(p: Pen):
+        p.line([(486, 0), (486, 84)], fill="#2A2018", width=4)
+        p.poly([(452, 84), (520, 84), (536, 122), (436, 122)], fill="#3A2A1C", outline="#0A1224", width=3)
+        p.ellipse([448, 112, 524, 136], fill="#FFD98A")
+    img = draw_layer(img, lamp)
+    img = glow(img, 486, 130, 210, "#FFB84D", 0.35)
+
+    # 左侧置物架
+    def shelf(p: Pen):
+        p.rect([24, 470, 168, 500], fill="#33220F", outline="#0A1224", width=3)
+        p.rect([24, 620, 168, 650], fill="#33220F", outline="#0A1224", width=3)
+        p.rect([24, 770, 168, 800], fill="#33220F", outline="#0A1224", width=3)
+        boxes = [
+            (38, 430, 78, 470, "#8A5A2A"), (86, 442, 122, 470, "#3F6E7A"),
+            (132, 438, 160, 470, "#7A3A3A"),
+            (38, 580, 84, 620, "#4A6E4A"), (98, 592, 152, 620, "#8A6A3A"),
+            (38, 728, 96, 770, "#5A4A7A"), (112, 736, 158, 770, "#8A5A2A"),
+        ]
+        for x0, y0, x1, y1, color in boxes:
+            p.rect([x0, y0, x1, y1], fill=color, outline="#0A1224", width=3)
+            p.line([(x0 + 6, y0 + 8), (x1 - 6, y0 + 8)], fill=(255, 255, 255, 40), width=2)
+        # 挂着的工具
+        p.line([(168, 540), (168, 600)], fill="#0A1224", width=3)
+        p.poly([(160, 600), (176, 600), (170, 640)], fill="#8FA3C8", outline="#0A1224", width=2)
+
+    img = draw_layer(img, shelf)
+
+    # 右侧植物
+    def plant(p: Pen):
+        p.poly([(536, 700), (612, 700), (598, 772), (550, 772)], fill="#7A4A2A", outline="#0A1224", width=3)
+        for i, (dx, dy, rx, ry) in enumerate(((-18, -40, 30, 16), (20, -52, 34, 16), (0, -78, 26, 14))):
+            color = "#3C8A5A" if i % 2 == 0 else "#4BA86A"
+            p.ellipse([574 + dx - rx, 700 + dy - ry, 574 + dx + rx, 700 + dy + ry],
+                      fill=color, outline="#0A1224", width=2)
+
+    img = draw_layer(img, plant)
+
+    # 工作台 + 阿岚剪影
+    def bench(p: Pen):
+        p.rect([96, 748, 540, 792], fill="#3A2818", outline="#0A1224", width=4)
+        p.rect([110, 792, 132, H], fill="#241810")
+        p.rect([504, 792, 526, H], fill="#241810")
+        # 台面上的工具箱与零件
+        p.rect([140, 706, 226, 748], fill="#8A3A2A", outline="#0A1224", width=3)
+        p.line([(140, 726), (226, 726)], fill="#0A1224", width=3)
+        p.circle(258, 734, 13, fill="#3FD6E0", outline="#0A1224", width=3)
+        p.rect([300, 716, 356, 748], fill="#5A6E92", outline="#0A1224", width=3)
+        # 阿岚：短发、坐姿、围巾
+        p.circle(424, 646, 32, fill="#1A1008")
+        p.poly([(398, 676), (452, 676), (472, 760), (382, 760)], fill="#243A55", outline="#0A1224", width=4)
+        p.poly([(398, 690), (450, 690), (444, 724), (404, 724)], fill="#C08A4A")
+        p.line([(452, 700), (516, 730)], fill="#243A55", width=18)
+        p.circle(518, 732, 9, fill="#E0B080")
+        p.line([(470, 700), (506, 766)], fill="#1A2946", width=14)
+        # 手里的小灯
+        p.circle(520, 730, 5, fill="#FFD98A")
+
+    img = draw_layer(img, bench)
+    img = glow(img, 520, 730, 46, "#FFB84D", 0.25)
+
+    # 顶部与底部的暖色压暗
+    img = vignette(img, 0.5)
+    finish(img, 72, path)
+
+
+def scene_nest(path: Path):
+    """第 9 章：暗潮巢穴。"""
+    img = gradient("#08040E", "#1C0A18")
+    img = nebula(img, "#5A1A3A", 301, 0.4, 190, region=(0.0, 0.0, 1.0, 0.7))
+    img = starfield(img, 90, 302, 0, 420, 0.35)
+
+    def far(p: Pen):
+        mountain(p, 620, 80, "#120618", 303, roughness=0.7)
+        # 巢穴主丘
+        p.poly([(120, 760), (240, 560), (400, 560), (520, 760)], fill="#1E0A1A", outline="#2A0F22", width=3)
+        # 洞口的红色微光
+        p.ellipse([250, 640, 390, 760], fill="#2A0A12")
+        p.ellipse([276, 668, 364, 748], fill="#4A1018")
+
+    img = draw_layer(img, far)
+    img = glow(img, 320, 710, 220, "#FF3A4E", 0.22)
+
+    def spikes(p: Pen):
+        for x, top, w in ((40, 300, 46), (110, 220, 38), (186, 330, 30), (470, 260, 34),
+                          (548, 340, 42), (610, 240, 34)):
+            p.poly([(x - w, 0), (x + w, 0), (x + w * 0.2, top)], fill="#180A14", outline="#2A0F22", width=2)
+        # 倒挂的卵囊
+        for x, y, r in ((250, 210, 18), (280, 250, 12), (220, 255, 10)):
+            p.ellipse([x - r, y - r, x + r, y + r], fill="#3A1424", outline="#6A2438", width=2)
+
+    img = draw_layer(img, spikes)
+
+    def eyes(p: Pen):
+        pairs = ((150, 620), (470, 600), (250, 520), (420, 540), (90, 700), (560, 690))
+        for i, (x, y) in enumerate(pairs):
+            gap = 14 if i % 2 == 0 else 10
+            for ex in (x - gap, x + gap):
+                p.circle(ex, y, 4, fill="#FFB84D")
+                p.circle(ex, y, 2, fill="#FFE0A0")
+
+    img = draw_layer(img, eyes)
+
+    def near(p: Pen):
+        p.poly([(0, 860), (120, 790), (260, 850), (420, 800), (640, 870), (640, H), (0, H)],
+               fill="#05020A")
+        # 散落的骨片
+        for x, y, a in ((140, 900, -0.3), (300, 920, 0.2), (480, 905, -0.15)):
+            p.poly([(x - 30, y), (x, y - 10 + a * 20), (x + 30, y + 4), (x, y + 14)], fill="#2A1A22")
+
+    img = draw_layer(img, near)
+    img = vignette(img, 0.62)
+    finish(img, 64, path)
+
+
+def scene_gate(path: Path):
+    """第 10 章：归途星门。"""
+    img = gradient("#03060F", "#07142A")
+    img = nebula(img, "#7A4FB0", 401, 0.35, 200, region=(0.0, 0.0, 1.0, 0.6))
+    img = starfield(img, 240, 402, 0, 640, 0.9, big_every=11)
+    img = planet(img, 520, 210, 64, dict(base="#2A4A8A", dark="#0A1630", lit="#8AB0FF",
+                                         band="#34589A", rim="#D8E8FF"), seed=403, band_freq=3.4)
+
+    def ring(p: Pen):
+        p.arc([90, 170, 550, 630], 0, 360, fill="#16284A", width=34)
+        p.arc([90, 170, 550, 630], 0, 360, fill="#3FD6E0", width=8)
+        p.arc([130, 210, 510, 590], 0, 360, fill="#0A1428", width=8)
+        for i in range(8):
+            a = math.tau * i / 8
+            p.circle(320 + math.cos(a) * 218, 400 + math.sin(a) * 218, 8, fill="#FFB84D")
+        # 门中心的充能光束
+        p.ellipse([250, 330, 390, 470], fill=(63, 214, 224, 40))
+
+    img = draw_layer(img, ring)
+    img = glow(img, 320, 400, 260, "#3FD6E0", 0.3)
+
+    def debris(p: Pen):
+        for x, y, s in ((120, 700, 26), (520, 640, 34), (420, 760, 18), (180, 620, 14)):
+            p.poly([(x, y - s), (x + s, y), (x, y + s), (x - s, y)], fill="#12203A",
+                   outline="#2A4570", width=2)
+
+    img = draw_layer(img, debris)
+
+    def near(p: Pen):
+        mountain(p, 860, 40, "#04080F", 404, roughness=0.4)
+        # 接驳船剪影
+        p.poly([(250, 830), (390, 830), (420, 880), (220, 880)], fill="#0E1A30", outline="#2A4570", width=3)
+        p.poly([(300, 830), (340, 830), (330, 790), (310, 790)], fill="#16284A")
+
+    img = draw_layer(img, near)
+    img = vignette(img, 0.5)
+    finish(img, 72, path)
+
+
+def alien_stalker(path: Path):
+    """威胁层用的外星生物剪影（透明底）。"""
+    size = 256
+    layer = Image.new("RGBA", (size * 2, size * 2), (0, 0, 0, 0))
+    p = Pen(ImageDraw.Draw(layer))
+    body = "#1E1226"
+    edge = "#7A3A6A"
+    # 弓起的背与四肢
+    p.poly([(70, 210), (96, 132), (132, 96), (176, 104), (196, 150), (186, 210),
+            (166, 236), (104, 236)], fill=body, outline=edge, width=3)
+    # 头
+    p.poly([(132, 96), (128, 62), (150, 40), (186, 48), (204, 78), (176, 104)],
+           fill=body, outline=edge, width=3)
+    # 背刺
+    for x, top in ((100, 96), (118, 78), (140, 70), (164, 74)):
+        p.poly([(x - 6, top + 18), (x, top - 12), (x + 8, top + 16)], fill=edge)
+    # 前爪
+    p.line([(176, 150), (216, 196)], fill=body, width=10)
+    p.line([(216, 196), (224, 222)], fill=body, width=6)
+    p.line([(96, 152), (60, 200)], fill=body, width=9)
+    # 双眼
+    for ex, ey in ((168, 78), (188, 84)):
+        p.circle(ex, ey, 11, fill=(255, 122, 61, 40))
+        p.circle(ex, ey, 6, fill="#FF7A3D")
+        p.circle(ex, ey, 3, fill="#FFE0A0")
+    small = layer.resize((size, size), Image.LANCZOS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    small.save(path, format="PNG", optimize=True)
+
+
+def threat_vignette(path: Path):
+    """威胁层暗角：透明底 + 四周红色压暗。"""
+    arr = np.zeros((H, W, 4), dtype=np.uint8)
+    yy, xx = np.mgrid[0:H, 0:W]
+    nx = (xx - W / 2) / (W / 2)
+    ny = (yy - H / 2) / (H / 2)
+    d = np.clip(np.sqrt(nx * nx * 0.78 + ny * ny), 0, 1.2)
+    alpha = np.clip((d - 0.42) / 0.78, 0, 1) ** 1.5 * 210
+    arr[..., 0] = 255
+    arr[..., 1] = 40
+    arr[..., 2] = 60
+    arr[..., 3] = alpha.astype(np.uint8)
+    img = Image.fromarray(arr, "RGBA")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, format="PNG", optimize=True)
+
+
+# ---------------------------------------------------------------- 图标补充
+
+
+def icon_o2(path: Path):
+    img, d, n, s = icon_canvas()
+    d.rounded_rectangle([30 * s, 22 * s, 66 * s, 78 * s], radius=14 * s,
+                        fill=rgb("#1B2C4C") + (255,), outline=rgb("#3FD6E0") + (255,), width=4 * s)
+    d.rectangle([44 * s, 14 * s, 52 * s, 24 * s], fill=rgb("#8FA3C8") + (255,))
+    d.ellipse([38 * s, 34 * s, 58 * s, 54 * s], outline=rgb("#AFFBFF") + (255,), width=5 * s)
+    d.ellipse([38 * s, 56 * s, 58 * s, 72 * s], fill=rgb("#3FD6E0") + (255,))
+    save_icon(img, path)
+
+
+def icon_signal(path: Path):
+    img, d, n, s = icon_canvas()
+    for i, (x, top) in enumerate(((30, 58), (44, 44), (58, 30), (72, 16))):
+        d.arc([(x - 18) * s, top * s, (x + 18) * s, (top + 36) * s], 270, 360,
+              fill=rgb("#AFFBFF") + (255,), width=5 * s)
+    d.ellipse([44 * s, 68 * s, 56 * s, 80 * s], fill=rgb("#FFB84D") + (255,))
+    save_icon(img, path)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="生成游戏美术素材")
     parser.add_argument("--only", default=None, help="只生成指定名字（调试用）")
@@ -1397,20 +1683,15 @@ def main() -> int:
         "bg_bridge": scene_bridge,
         "bg_life": scene_life,
         "bg_nav": scene_nav,
+        "bg_story_home": scene_story_home,
+        "bg_nest": scene_nest,
+        "bg_gate": scene_gate,
     }
 
     for name, fn in tasks.items():
         if args.only and args.only != name:
             continue
-        if name in ("bg_space", "bg_hull", "bg_engine", "bg_cabin", "bg_fuel", "bg_armor",
-                    "bg_bridge", "bg_life", "bg_nav"):
-            fn(RES / "bg" / f"{name}.png")
-        elif name == "bg_map":
-            fn(RES / "bg" / "bg_map.png")
-        elif name == "bg_codex":
-            fn(RES / "bg" / "bg_codex.png")
-        elif name == "bg_board":
-            fn(RES / "bg" / "bg_board.png")
+        fn(RES / "bg" / f"{name}.png")
         print(f"[art] {name}")
 
     if args.only:
@@ -1435,6 +1716,8 @@ def main() -> int:
     icon_assist(ui / "icon_assist.png")
     icon_skip(ui / "icon_skip.png")
     icon_clock(ui / "icon_clock.png")
+    icon_o2(ui / "icon_o2.png")
+    icon_signal(ui / "icon_signal.png")
     icon_chevron(ui / "icon_prev.png", -1)
     icon_chevron(ui / "icon_next.png", 1)
     icon_close(ui / "icon_close.png")
@@ -1442,6 +1725,11 @@ def main() -> int:
         emblem(ui / f"emblem_{s}.png", s)
     story_art()
     print("[art] ui assets")
+
+    fx = RES / "fx"
+    alien_stalker(fx / "alien_stalker.png")
+    threat_vignette(fx / "threat_vignette.png")
+    print("[art] fx assets")
 
     total = 0
     for f in RES.rglob("*.png"):
