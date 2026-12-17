@@ -24,6 +24,7 @@ import {
     warn,
 } from 'cc';
 import { ViewId } from '../core/EventBus';
+import type { Unsubscribe } from '../core/PlatformAdapter';
 import { STORY_CROP, levelArt } from '../config/art';
 import { LevelDef, CHAPTERS } from '../config/levels';
 import { LEVELS } from '../core/levelgen';
@@ -90,6 +91,10 @@ function readLevelId(params: unknown): string {
     return '';
 }
 
+function noop(): void {
+    // 取消订阅的空实现：没有订阅时直接调它
+}
+
 export class GameView implements View {
     readonly id: ViewId = 'game';
     readonly node: Node;
@@ -118,6 +123,9 @@ export class GameView implements View {
     private ownedBackground: string | null = null;
     /** 关卡会话号：切换关卡 / 离开时递增，用来丢弃过期的异步结果 */
     private session = 0;
+    /** 平台前后台订阅：每次 show() 订阅一次，hide()/dispose() 成对取消 */
+    private offHide: Unsubscribe = noop;
+    private offShow: Unsubscribe = noop;
 
     private readonly handleSnapshot = (payload: LevelEvents['snapshot']): void => {
         this.hud.apply(payload);
@@ -222,6 +230,7 @@ export class GameView implements View {
             mode: 'win',
             stars: payload.stars,
             remaining: payload.remaining,
+            wrongCount: payload.wrongCount,
             maxCombo: payload.maxCombo,
             newParts: payload.newParts,
             hasNext: nextId !== undefined,
@@ -248,10 +257,12 @@ export class GameView implements View {
 
     private readonly handleFailed = (payload: LevelEvents['failed']): void => {
         this.closeResult();
+        // 复活是否可点由控制器统一判断（失败态 + 还有次数 + 激励广告可用）
+        const canRevive = this.controller === null ? payload.canRevive : this.controller.canRevive();
         // 复活要等广告结果：面板先留着，等 revived 事件到了再关
         this.result = new ResultView(this.node, {
             mode: 'fail',
-            canRevive: payload.canRevive,
+            canRevive,
             onRevive: () => {
                 this.controller?.revive();
             },
@@ -268,6 +279,25 @@ export class GameView implements View {
 
     private readonly handleRevived = (_payload: LevelEvents['revived']): void => {
         this.closeResult();
+    };
+
+    /**
+     * 切到后台：先停 BGM，再暂停计时并弹暂停面板（pause() 内部会 drag.cancel()）。
+     * 只在「正在计时」时弹面板：故事弹窗、加载中、结算后都不打扰玩家。
+     */
+    private readonly handlePlatformHide = (): void => {
+        services().audio.stopBgm();
+        const controller = this.controller;
+        if (controller === null || !controller.isRunning()) {
+            return;
+        }
+        controller.pause();
+        this.openPause();
+    };
+
+    /** 回到前台：恢复 BGM；不自动恢复计时，由玩家在暂停面板上点「继续」 */
+    private readonly handlePlatformShow = (): void => {
+        services().audio.playBgm();
     };
 
     /** 广告取消 / 失败：短提示；Completed 不提示 */
@@ -330,17 +360,35 @@ export class GameView implements View {
 
     show(params?: unknown): void {
         this.node.active = true;
+        this.subscribeLifecycle();
         this.beginLevel(readLevelId(params));
     }
 
     hide(): void {
+        this.unsubscribeLifecycle();
         this.teardown();
         this.node.active = false;
     }
 
     dispose(): void {
+        this.unsubscribeLifecycle();
         this.teardown();
         this.node.destroy();
+    }
+
+    /** 订阅平台前后台事件；重复调用会先取消上一次，避免回调叠加 */
+    private subscribeLifecycle(): void {
+        this.unsubscribeLifecycle();
+        const platform = services().platform;
+        this.offHide = platform.onHide(this.handlePlatformHide);
+        this.offShow = platform.onShow(this.handlePlatformShow);
+    }
+
+    private unsubscribeLifecycle(): void {
+        this.offHide();
+        this.offHide = noop;
+        this.offShow();
+        this.offShow = noop;
     }
 
     /** 开始一关：清理上一关 → 加载本关背景 → 建控制器 → 弹故事 → 关闭故事后才 start */

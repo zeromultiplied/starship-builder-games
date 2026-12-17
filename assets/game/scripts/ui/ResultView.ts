@@ -1,9 +1,12 @@
 /**
  * 结算面板（scripts/ui/ResultView.ts）
  *
- * 胜利态与失败态两种布局，由构造参数（ResultData.mode）决定；按钮回调由 GameView 传入，
- * 面板自身不关闭（由 GameView 负责 close()，以便复活走广告时面板能等到结果）。
- * 失败态只提供复活 / 重试 / 回营地，没有跳关。
+ * 胜利态：星级 → 三格成绩（错放 / 最高连击 / 手册进度）→ 新解锁零件 → 整理度与前后对比占位 → 操作按钮。
+ * 失败态：时间耗尽说明 + 复活（按 canRevive 灰化）/ 重试 / 回营地。
+ * 按钮回调由 GameView 传入，面板自身不关闭（由 GameView 负责 close()，以便复活走广告时面板能等到结果）。
+ *
+ * 占位说明：「整理度」和「修复前后对比图」依赖整理层（阶段 B），这里只留结构，
+ * 不填任何伪造数值——灰框 + 「待整理层接入」文案，等阶段 B 接入真实数据后替换。
  */
 
 import {
@@ -15,12 +18,12 @@ import {
 } from 'cc';
 import { services } from '../core/Services';
 import { spawnFx } from '../fx/Flipbook';
-import { PARTS, PartDef, partSpritePath } from '../config/parts';
+import { PARTS, PART_IDS, PartDef, partSpritePath } from '../config/parts';
 import { STRINGS } from '../config/strings';
 import { THEME } from './theme';
 import {
     addLabel,
-    addNineSliceSprite,
+    addRoundedRect,
     addSprite,
     createNode,
     setAnchor,
@@ -32,7 +35,6 @@ import {
     formatClock,
     TextButton,
     UI_ASSET,
-    UI_SQUARE_INSET,
     VerticalStack,
 } from './ViewRouter';
 
@@ -42,23 +44,36 @@ const TEXT_WIDTH = PANEL_WIDTH - PADDING * 2;
 const BUTTON_WIDTH = TEXT_WIDTH;
 const BUTTON_HEIGHT = THEME.radius.button * 2;
 const TITLE_HEIGHT = THEME.fontSize.title + THEME.spacing.sm;
-const LINE_HEIGHT = THEME.fontSize.body + THEME.spacing.xs;
-const STAR_SIZE = THEME.spacing.xl + THEME.spacing.xs;
+const GAP = THEME.spacing.sm;
+const STAR_SIZE = 60;
 const STAR_STEP = STAR_SIZE + THEME.spacing.xs;
 const STAR_COUNT = 3;
-const PART_ICON_SIZE = THEME.spacing.xl + THEME.spacing.xs;
+const PART_ICON_SIZE = 56;
 const PART_ICON_STEP = PART_ICON_SIZE + THEME.spacing.xs;
 const CAPTION_LINE_HEIGHT = THEME.fontSize.caption + THEME.spacing.xs;
 const CAPTION_HEIGHT = CAPTION_LINE_HEIGHT * 2;
-const GAP = THEME.spacing.sm;
 const SMALL_BUTTON_WIDTH = (BUTTON_WIDTH - GAP * 2) / 3;
+
+/** 三格成绩 */
+const STAT_ROW_HEIGHT = 88;
+const STAT_GAP = THEME.spacing.sm;
+const STAT_WIDTH = (TEXT_WIDTH - STAT_GAP * 2) / 3;
+/** 整理度占位（阶段 B） */
+const TIDY_HEIGHT = 64;
+/** 前后对比图占位（阶段 B） */
+const COMPARE_HEIGHT = 92;
+
 /** 结算页的最高连击文案前缀，数字由界面拼接 */
-const COMBO_RESULT_PREFIX = '最高连击 ×';
+const COMBO_RESULT_PREFIX = '×';
+/** 手册进度文案：已解锁 / 总数，数字由界面拼接 */
+const MANUAL_PROGRESS_SEPARATOR = '/';
 
 export interface WinResultData {
     mode: 'win';
     stars: number;
     remaining: number;
+    /** 本局错放次数 */
+    wrongCount: number;
     /** 本局最高连击 */
     maxCombo: number;
     newParts: string[];
@@ -95,14 +110,28 @@ function partName(id: string): string {
     return part === undefined ? id : part.name;
 }
 
+/** 手册进度：已解锁零件 / 零件总数（存档里已有真实数据） */
+function manualProgress(): { unlocked: number; total: number; text: string } {
+    const total = PART_IDS.length;
+    const unlocked = Math.min(services().save.get().codex.length, total);
+    return { unlocked, total, text: `${unlocked}${MANUAL_PROGRESS_SEPARATOR}${total}` };
+}
+
 export class ResultView {
     private readonly root: Node;
     private closed = false;
 
     constructor(parent: Node, data: ResultData) {
-        const panelHeight =
-            data.mode === 'win' ? winPanelHeight(data) : failPanelHeight();
-        const frame = createPopupFrame('ResultView', parent, PANEL_WIDTH, panelHeight);
+        const panelHeight = data.mode === 'win' ? winPanelHeight(data) : failPanelHeight();
+        const chrome =
+            data.mode === 'win'
+                ? {
+                      fill: THEME.color.panelWarm,
+                      edge: THEME.color.panelWarmEdge,
+                      highlight: THEME.color.accent,
+                  }
+                : { edge: THEME.color.wrong };
+        const frame = createPopupFrame('ResultView', parent, PANEL_WIDTH, panelHeight, chrome);
         this.root = frame.root;
 
         if (data.mode === 'win') {
@@ -124,16 +153,10 @@ export class ResultView {
         const stack = new VerticalStack(panelHeight, PADDING);
         const assets = services().assets;
 
-        this.addTitle(
-            panel,
-            stack,
-            STRINGS.result_win_title,
-            THEME.color.primary,
-        );
+        this.addTitle(panel, stack, STRINGS.result_win_title, THEME.color.primary);
 
-        // 星级
+        // 星级：金色爆闪垫在后面，庆祝感来自这一层
         const starsY = stack.next(STAR_SIZE, GAP);
-        // 金色爆闪垫在星级后面，庆祝感来自这一层
         spawnFx(panel, 'win', 0, starsY, { scale: 1.2 });
         const starsRow = createNode('stars', panel);
         setSize(starsRow, TEXT_WIDTH, STAR_SIZE);
@@ -146,28 +169,34 @@ export class ResultView {
             addSprite(star, assets.getSpriteFrame(path));
         }
 
+        // 三格成绩：错放 / 最高连击 / 手册进度
+        const manual = manualProgress();
+        const statsRow = createNode('stats', panel);
+        setSize(statsRow, TEXT_WIDTH, STAT_ROW_HEIGHT);
+        setPos(statsRow, 0, stack.next(STAT_ROW_HEIGHT, GAP));
+        this.addStat(statsRow, -1, String(data.wrongCount), STRINGS.result_wrong_count, THEME.color.wrong);
+        this.addStat(
+            statsRow,
+            0,
+            `${COMBO_RESULT_PREFIX}${data.maxCombo}`,
+            STRINGS.result_max_combo_label,
+            THEME.color.accent,
+        );
+        this.addStat(statsRow, 1, manual.text, STRINGS.result_manual_label, THEME.color.primary);
+
         this.addLine(
             panel,
             stack,
             `${STRINGS.result_remaining_time} ${formatClock(data.remaining)}`,
-            THEME.color.textPrimary,
-        );
-
-        this.addLine(
-            panel,
-            stack,
-            `${COMBO_RESULT_PREFIX}${data.maxCombo}`,
-            THEME.color.accent,
-        );
-
-        const hasNewParts = data.newParts.length > 0;
-        this.addLine(
-            panel,
-            stack,
-            hasNewParts ? STRINGS.result_new_parts : STRINGS.result_no_new_parts,
             THEME.color.textSecondary,
         );
 
+        const hasNewParts = data.newParts.length > 0;
+        this.addCaptionLine(
+            panel,
+            stack,
+            hasNewParts ? STRINGS.result_new_parts : STRINGS.result_no_new_parts,
+        );
         if (hasNewParts) {
             const iconsRow = createNode('newParts', panel);
             setSize(iconsRow, TEXT_WIDTH, PART_ICON_SIZE);
@@ -180,13 +209,10 @@ export class ResultView {
                 const icon = createNode(`part_${i}`, iconsRow);
                 setSize(icon, iconSize, iconSize);
                 setPos(icon, (i - (count - 1) / 2) * step, 0);
-                addNineSliceSprite(
-                    icon,
-                    assets.getSpriteFrame(UI_ASSET.btnSquare),
-                    UI_SQUARE_INSET,
-                );
-                // 一个节点只能挂一个渲染组件：Sprite 必须放在子节点上，
-                // 否则会和上面的 Graphics 冲突而被引擎拒绝添加，导致贴图不显示
+                addRoundedRect(icon, iconSize, iconSize, 10, THEME.color.panelDeep, {
+                    strokeColor: THEME.color.line,
+                });
+                // 一个节点只能挂一个渲染组件：贴图必须放在子节点上
                 const iconImage = createNode('image', icon);
                 setSize(iconImage, iconSize * 0.82, iconSize * 0.82);
                 addSprite(iconImage, assets.getSpriteFrame(partSpritePath(data.newParts[i])));
@@ -200,6 +226,24 @@ export class ResultView {
                     : data.newParts.map(partName).join('、'),
             );
         }
+
+        // 整理度：依赖整理层（阶段 B），先留结构
+        this.addPlaceholder(
+            panel,
+            stack.next(TIDY_HEIGHT, GAP),
+            TIDY_HEIGHT,
+            STRINGS.result_tidy_title,
+            STRINGS.result_tidy_pending,
+        );
+
+        // 修复前后对比图：同样依赖整理层，先留结构
+        this.addPlaceholder(
+            panel,
+            stack.next(COMPARE_HEIGHT, GAP),
+            COMPARE_HEIGHT,
+            STRINGS.result_compare_title,
+            STRINGS.result_compare_hint,
+        );
 
         if (data.hasNext) {
             const next = new TextButton(panel, STRINGS.btn_next_level, data.onNext, {
@@ -229,6 +273,7 @@ export class ResultView {
             THEME.color.textSecondary,
         );
 
+        // 复活入口：广告不可用 / 次数用完时直接灰掉，不再让玩家点了没反应
         const revive = new TextButton(panel, STRINGS.btn_revive, data.onRevive, {
             width: BUTTON_WIDTH,
             height: BUTTON_HEIGHT,
@@ -242,27 +287,16 @@ export class ResultView {
         });
         setPos(retry.node, 0, stack.next(BUTTON_HEIGHT, GAP));
 
-        const back = new TextButton(
-            panel,
-            STRINGS.btn_back,
-            data.onBack,
-            {
-                width: BUTTON_WIDTH,
-                height: BUTTON_HEIGHT,
-                fill: THEME.color.panel,
-                stroke: THEME.color.primary,
-                textColor: THEME.color.textPrimary,
-            },
-        );
+        const back = new TextButton(panel, STRINGS.btn_back, data.onBack, {
+            width: BUTTON_WIDTH,
+            height: BUTTON_HEIGHT,
+            variant: 'secondary',
+            textColor: THEME.color.textPrimary,
+        });
         setPos(back.node, 0, stack.next(BUTTON_HEIGHT, 0));
     }
 
-    private addTitle(
-        panel: Node,
-        stack: VerticalStack,
-        text: string,
-        color: Color,
-    ): void {
+    private addTitle(panel: Node, stack: VerticalStack, text: string, color: Color): void {
         const node = createNode('title', panel);
         addLabel(node, text, {
             fontSize: THEME.fontSize.title,
@@ -276,12 +310,7 @@ export class ResultView {
         setPos(node, 0, stack.next(TITLE_HEIGHT, GAP));
     }
 
-    private addLine(
-        panel: Node,
-        stack: VerticalStack,
-        text: string,
-        color: Color,
-    ): void {
+    private addLine(panel: Node, stack: VerticalStack, text: string, color: Color): void {
         const node = createNode('line', panel);
         addLabel(node, text, {
             fontSize: THEME.fontSize.body,
@@ -289,9 +318,23 @@ export class ResultView {
             hAlign: HorizontalTextAlignment.CENTER,
             vAlign: VerticalTextAlignment.CENTER,
             width: TEXT_WIDTH,
-            height: LINE_HEIGHT,
+            height: THEME.fontSize.body + THEME.spacing.xs,
         });
-        setPos(node, 0, stack.next(LINE_HEIGHT, GAP));
+        setPos(node, 0, stack.next(THEME.fontSize.body + THEME.spacing.xs, GAP));
+    }
+
+    /** 单行说明（新解锁零件提示） */
+    private addCaptionLine(panel: Node, stack: VerticalStack, text: string): void {
+        const node = createNode('captionLine', panel);
+        addLabel(node, text, {
+            fontSize: THEME.fontSize.caption,
+            color: THEME.color.textSecondary,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: TEXT_WIDTH,
+            height: CAPTION_LINE_HEIGHT,
+        });
+        setPos(node, 0, stack.next(CAPTION_LINE_HEIGHT, GAP));
     }
 
     private addCaption(panel: Node, stack: VerticalStack, text: string): void {
@@ -309,12 +352,85 @@ export class ResultView {
         });
     }
 
-    private addSmallButton(
-        row: Node,
-        column: number,
-        text: string,
-        handler: () => void,
+    /** 三格成绩里的单格：凹陷底 + 数值 + 标签 */
+    private addStat(row: Node, column: number, value: string, label: string, color: Color): void {
+        const cell = createNode('stat', row);
+        setSize(cell, STAT_WIDTH, STAT_ROW_HEIGHT - THEME.spacing.xs);
+        setPos(cell, column * (STAT_WIDTH + STAT_GAP), 0);
+
+        addRoundedRect(cell, STAT_WIDTH, STAT_ROW_HEIGHT - THEME.spacing.xs, 12, THEME.color.panelDeep, {
+            strokeColor: THEME.color.line,
+            opacity: 235,
+        });
+
+        const valueNode = createNode('value', cell);
+        addLabel(valueNode, value, {
+            fontSize: THEME.fontSize.heading,
+            color,
+            bold: true,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: STAT_WIDTH,
+            height: THEME.fontSize.heading + THEME.spacing.xs,
+        });
+        setPos(valueNode, 0, 12);
+
+        const labelNode = createNode('label', cell);
+        addLabel(labelNode, label, {
+            fontSize: THEME.fontSize.tiny,
+            color: THEME.color.textSecondary,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: STAT_WIDTH,
+            height: THEME.fontSize.tiny + THEME.spacing.xs,
+        });
+        setPos(labelNode, 0, -22);
+    }
+
+    /**
+     * 阶段 B 占位块：只有标题与「待接入」说明，不填任何数值。
+     * 用一个虚线感的灰框标出位置，接入整理层后换成真实内容。
+     */
+    private addPlaceholder(
+        panel: Node,
+        y: number,
+        height: number,
+        title: string,
+        hint: string,
     ): void {
+        const block = createNode('placeholder', panel);
+        setSize(block, TEXT_WIDTH, height);
+        setPos(block, 0, y);
+        addRoundedRect(block, TEXT_WIDTH, height, 12, THEME.color.panelDeep, {
+            strokeColor: THEME.color.textDim,
+            strokeWidth: 1,
+            opacity: 150,
+        });
+
+        const titleNode = createNode('title', block);
+        addLabel(titleNode, title, {
+            fontSize: THEME.fontSize.caption,
+            color: THEME.color.textSecondary,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: TEXT_WIDTH,
+            height: THEME.fontSize.caption + THEME.spacing.xs,
+        });
+        setPos(titleNode, 0, height / 2 - THEME.spacing.md - 4);
+
+        const hintNode = createNode('hint', block);
+        addLabel(hintNode, hint, {
+            fontSize: THEME.fontSize.tiny,
+            color: THEME.color.textDim,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: TEXT_WIDTH,
+            height: THEME.fontSize.tiny + THEME.spacing.xs,
+        });
+        setPos(hintNode, 0, -height / 2 + THEME.spacing.md + 4);
+    }
+
+    private addSmallButton(row: Node, column: number, text: string, handler: () => void): void {
         const button = new TextButton(
             row,
             text,
@@ -324,8 +440,7 @@ export class ResultView {
             {
                 width: SMALL_BUTTON_WIDTH,
                 height: BUTTON_HEIGHT,
-                fill: THEME.color.panel,
-                stroke: THEME.color.primary,
+                variant: 'secondary',
                 textColor: THEME.color.textPrimary,
             },
         );
@@ -334,21 +449,30 @@ export class ResultView {
 }
 
 function winPanelHeight(data: WinResultData): number {
-    const rows = [TITLE_HEIGHT, STAR_SIZE, LINE_HEIGHT, LINE_HEIGHT, LINE_HEIGHT, BUTTON_HEIGHT];
+    // 顺序必须与 buildWin 的 stack.next() 调用顺序一致
+    const rows = [
+        TITLE_HEIGHT,
+        STAR_SIZE,
+        STAT_ROW_HEIGHT,
+        THEME.fontSize.body + THEME.spacing.xs,
+        CAPTION_LINE_HEIGHT,
+    ];
     if (data.newParts.length > 0) {
         rows.push(PART_ICON_SIZE, CAPTION_HEIGHT);
     }
+    rows.push(TIDY_HEIGHT, COMPARE_HEIGHT);
     if (data.hasNext) {
         rows.push(BUTTON_HEIGHT);
     }
+    rows.push(BUTTON_HEIGHT);
     return stackHeight(rows);
 }
 
 function failPanelHeight(): number {
     return stackHeight([
         TITLE_HEIGHT,
-        LINE_HEIGHT,
-        LINE_HEIGHT,
+        THEME.fontSize.body + THEME.spacing.xs,
+        THEME.fontSize.body + THEME.spacing.xs,
         BUTTON_HEIGHT,
         BUTTON_HEIGHT,
         BUTTON_HEIGHT,

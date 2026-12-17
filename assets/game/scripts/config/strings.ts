@@ -34,6 +34,16 @@ export const STRINGS: Record<string, string> = {
   btn_codex: '图鉴',
   btn_settings: '设置',
 
+  // ---- 营地主页（阶段 A 设计语言） ----
+  home_gauge_hull: '船体完整度',
+  home_gauge_codex: '手册进度',
+  home_gauge_stamp: '今日印章',
+  home_stamp_pending: '—',
+  home_crate_tip: '点击打捞箱进入选关',
+  home_crate_count: '打捞进度',
+  home_journal_title: '阿岚的日志 · 第',
+  home_nav_home: '营地',
+
   // ---- 关卡内按钮 ----
   btn_pause: '暂停',
   btn_resume: '继续',
@@ -50,6 +60,13 @@ export const STRINGS: Record<string, string> = {
   result_stars: '星级',
   result_new_parts: '本关新解锁零件',
   result_no_new_parts: '本关没有新解锁零件',
+  result_wrong_count: '错放',
+  result_max_combo_label: '最高连击',
+  result_manual_label: '手册',
+  result_tidy_title: '整理度',
+  result_tidy_pending: '待整理层接入',
+  result_compare_title: '修复前后对比',
+  result_compare_hint: '阶段 B 接入后显示',
   btn_next_level: '下一关',
   btn_replay: '重玩',
   btn_back: '返回',
@@ -68,6 +85,8 @@ export const STRINGS: Record<string, string> = {
   powerup_assist: '协助安装',
   powerup_revive: '复活',
   powerup_empty: '额度已用完，看广告可补充',
+  powerup_sold_out: '已用完',
+  powerup_ad_badge: 'AD',
 
   // ---- 广告 ----
   ad_watching: '广告播放中',
@@ -91,6 +110,11 @@ export const STRINGS: Record<string, string> = {
   level_time_left: '剩余时间',
   level_progress: '修复进度',
   level_stars: '星章',
+  select_overall: '船体',
+  select_chapter_boxes: '箱位',
+  select_obj_boxes: '打捞箱位',
+  select_obj_stars: '收集星章',
+  select_obj_three: '三星箱位',
 
   // ---- 设置 ----
   settings_bgm: '背景音乐',

@@ -227,15 +227,18 @@ export const FIELD_LOGS: readonly string[] = [
 ];
 
 /**
- * 旧版本的前 8 关：零件、限时、星级阈值保持原样，
- * 让老存档的星级与解锁进度无缝接上 240 关的新结构。
+ * 旧版本的前 8 关：零件保持原样，让老存档的解锁进度与图鉴无缝接上 240 关的新结构。
+ *
+ * 限时改成了 60→50 的平滑下降（旧版是 60,55,50,46,43,40,37,34）：
+ * 旧版第 8 关只剩 34 秒 6 件，而第 9 关由生成器给到 64 秒 7 件，
+ * 每件零件的预算从 5.7 秒跳到 9.1 秒，曲线是倒挂的。
+ * 现在第 8 关 50 秒 6 件（8.3 秒/件），第 9 关 64 秒 7 件（9.1 秒/件），落差只有 10%。
+ * 阶段 B 会把这 8 关整体改成教学关，届时这段旧版分支直接删除。
  */
 interface LegacyLevel {
   systemId: string;
   partIds: string[];
   timeLimit: number;
-  star3: number;
-  star2: number;
   story: string;
 }
 
@@ -244,70 +247,63 @@ const LEGACY_LEVELS: readonly LegacyLevel[] = [
     systemId: 'hull',
     partIds: ['keel_beam', 'bow_cone', 'stern_block', 'rib_frame', 'hull_plate', 'hull_rivet'],
     timeLimit: 60,
-    star3: 27,
-    star2: 13,
     story: '飞船坠落在这颗陌生星球。龙骨断裂，船体千疮百孔，先把它扶正。',
   },
   {
     systemId: 'engine',
     partIds: ['engine_mount', 'engine_core', 'turbine', 'fuel_pipe', 'nozzle', 'exhaust_ring'],
-    timeLimit: 55,
-    star3: 24,
-    star2: 12,
+    timeLimit: 59,
     story: '引擎熄火已久。重新点燃它，我们才有离开这里的可能。',
   },
   {
     systemId: 'cabin',
     partIds: ['cabin_panel', 'window_frame', 'porthole', 'hatch_door', 'airlock_seal', 'ladder'],
-    timeLimit: 50,
-    star3: 22,
-    star2: 11,
+    timeLimit: 57,
     story: '舱门变形，舷窗碎裂。给船员一个能呼吸的空间。',
   },
   {
     systemId: 'fuel',
     partIds: ['fuel_tank', 'fuel_valve', 'fuel_pump', 'pressure_gauge', 'coolant_pipe', 'fuel_cap'],
-    timeLimit: 46,
-    star3: 20,
-    star2: 10,
+    timeLimit: 56,
     story: '燃料泄漏了一路。封住每一个接口。',
   },
   {
     systemId: 'armor',
     partIds: ['armor_plate', 'shield_emitter', 'bumper', 'heat_shield', 'armor_bolt', 'wing_fin'],
-    timeLimit: 43,
-    star3: 19,
-    star2: 9,
+    timeLimit: 54,
     story: '大气层会撕裂裸露的船体。披上装甲。',
   },
   {
     systemId: 'bridge',
     partIds: ['bridge_console', 'pilot_seat', 'monitor', 'control_lever', 'bridge_dome', 'antenna_mast'],
-    timeLimit: 40,
-    star3: 18,
-    star2: 9,
+    timeLimit: 53,
     story: '舰桥一片漆黑。重新接上控制台，让飞船听你指挥。',
   },
   {
     systemId: 'life',
     partIds: ['oxygen_tank', 'air_filter', 'water_recycler', 'grow_light', 'med_pod', 'heater'],
-    timeLimit: 37,
-    star3: 16,
-    star2: 8,
+    timeLimit: 51,
     story: '维生系统停摆。氧气、水、温暖，一样都不能少。',
   },
   {
     systemId: 'nav',
     partIds: ['radar_dish', 'nav_gyro', 'star_map', 'radio_unit', 'beacon', 'thruster_rcs'],
-    timeLimit: 34,
-    star3: 15,
-    star2: 7,
+    timeLimit: 50,
     story: '导航失灵，星图空白。找到回家的方向。',
   },
 ];
 
 /** 旧关卡数量：levelgen 对前 8 关走兼容分支 */
 export const LEGACY_LEVEL_COUNT = LEGACY_LEVELS.length;
+
+/**
+ * 旧 8 关的星级阈值占限时的比例。
+ * 0.45 / 0.22 是旧版手填阈值反推出来的（第 1 关 60 秒仍是 27 / 13 秒，与旧存档一致），
+ * 限时改成平滑曲线后阈值跟着一起动，不再另存一份手填数字。
+ * 存档只记录星级，不记录剩余秒数，所以阈值变化不会影响已有存档。
+ */
+const LEGACY_STAR3_RATIO = 0.45;
+const LEGACY_STAR2_RATIO = 0.22;
 
 /** 取旧关卡的生成结果（供 levelgen 使用，不在别处调用） */
 export function legacyLevel(index: number): LevelDef {
@@ -325,8 +321,8 @@ export function legacyLevel(index: number): LevelDef {
     partIds: legacy.partIds.slice(),
     slots: buildSlots(legacy.systemId, legacy.partIds, 1.14),
     timeLimit: legacy.timeLimit,
-    star3: legacy.star3,
-    star2: legacy.star2,
+    star3: Math.round(legacy.timeLimit * LEGACY_STAR3_RATIO),
+    star2: Math.round(legacy.timeLimit * LEGACY_STAR2_RATIO),
     reviveLimit: 1,
     showMask: false,
     maskOpacity: 0,

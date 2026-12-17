@@ -12,6 +12,11 @@ export interface LevelArt {
     readonly accent: string;
 }
 
+/**
+ * 关卡背景：key 与 CHAPTERS.regionSystemId 对应。
+ * 前 8 章用 8 个系统的场景，第 9 章「暗潮巢穴」与第 10 章「归途星门」是独立场景
+ * （bg_nest / bg_gate），此前缺 key 会掉进 FALLBACK，导致最后两章显示太空背景。
+ */
 export const LEVEL_ART: Record<string, LevelArt> = {
     hull: { bg: 'bg/bg_hull/spriteFrame', accent: '#FFB84D' },
     engine: { bg: 'bg/bg_engine/spriteFrame', accent: '#FF7A3D' },
@@ -21,6 +26,10 @@ export const LEVEL_ART: Record<string, LevelArt> = {
     bridge: { bg: 'bg/bg_bridge/spriteFrame', accent: '#8A7BFF' },
     life: { bg: 'bg/bg_life/spriteFrame', accent: '#4BE38A' },
     nav: { bg: 'bg/bg_nav/spriteFrame', accent: '#6AA8FF' },
+    // 巢穴：锈蚀铁与暗红兽群的压迫感，用工作台的暖锈色而不是霓虹
+    nest: { bg: 'bg/bg_nest/spriteFrame', accent: '#C97A48' },
+    // 星门：充能完毕的主色青光，是全篇唯一的「出口」色
+    gate: { bg: 'bg/bg_gate/spriteFrame', accent: '#3FD6E0' },
 };
 
 const FALLBACK: LevelArt = { bg: 'bg/bg_space/spriteFrame', accent: '#3FD6E0' };

@@ -1,9 +1,9 @@
 /**
  * 零件（scripts/game/PartItem.ts）
  *
- * 一个零件 = 一个带 Sprite 的普通节点，外加两层反馈子节点：
- *   flash 正确锁定的绿色闪光 / hint 提示高亮描边
- * 触摸监听由 DragController 注册在本节点上；已锁定的零件不响应任何拖动。
+ * 一个零件 = 一个根节点（只负责命中区与拖动）+ 三层子节点：
+ *   image 零件贴图 / flash 正确锁定的绿色闪光 / hint 提示高亮描边
+ * 触摸监听由 DragController 注册在根节点上；已锁定的零件不响应任何拖动。
  *
  * 状态：tray 托盘态、dragging 拖拽态、placed 已放置（错误）、locked 已锁定（正确）。
  */
@@ -58,8 +58,12 @@ export class PartItem {
         this.trayIndex = trayIndex;
 
         const node = createNode(`part_${partId}`);
-        setSize(node, def.size, def.size);
-        addSprite(node, services().assets.getSpriteFrame(partSpritePath(partId)));
+        // 命中区比视觉大 1.35 倍（THEME.touch.partHitScale）：贴图放在子节点上保持原尺寸，
+        // 根节点只放大 UITransform，触摸判定变宽松而画面不变。
+        setSize(node, def.size * THEME.touch.partHitScale, def.size * THEME.touch.partHitScale);
+        const image = createNode('image', node);
+        setSize(image, def.size, def.size);
+        addSprite(image, services().assets.getSpriteFrame(partSpritePath(partId)));
         this.node = node;
 
         const flash = createNode('flash', node);
