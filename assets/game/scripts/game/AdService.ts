@@ -83,6 +83,16 @@ export class AdService {
         return services().platform.isMiniGame() && !(this.provider instanceof MockAdProvider);
     }
 
+    /**
+     * 激励广告当前是否可用。
+     * 唯一的不可用场景是「小游戏环境里还挂着 Mock Provider」（上架拦截，请求必然 Failed）；
+     * 浏览器预览的 Mock 与真实 Provider 都算可用。
+     * 道具入口据此决定额度为 0 时显示「看广告补充」还是直接显示「已用完」。
+     */
+    isRewardedAvailable(): boolean {
+        return !this.isMockBlocked();
+    }
+
     private issueToken(): number {
         this.tokenSeq += 1;
         return this.tokenSeq;

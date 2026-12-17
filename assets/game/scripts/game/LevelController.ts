@@ -33,7 +33,7 @@ import { bringToFront, createNode } from '../ui/UIKit';
 import type { AdResult } from './AdService';
 import { DragController, DragHost } from './DragController';
 import { PartItem } from './PartItem';
-import { AD_PLACEMENT, PowerupHost, PowerupService } from './PowerupService';
+import { AD_PLACEMENT, PowerupEntryState, PowerupHost, PowerupService } from './PowerupService';
 import { SlotNode } from './SlotNode';
 
 const { ccclass } = _decorator;
@@ -238,12 +238,31 @@ export class LevelController implements DragHost, PowerupHost {
         this.powerups.use(id);
     }
 
+    /**
+     * 道具入口状态：界面据此决定按钮是可直接用（ready）、需要看广告（ad）、
+     * 还是灰掉显示「已用完」（sold_out），以及当前没有目标（no_target）。
+     */
+    powerupState(id: PowerupId): PowerupEntryState {
+        return this.powerups.getEntryState(id);
+    }
+
+    /**
+     * 复活入口是否可用：本关还有复活次数、正处于失败态，且激励广告可用。
+     * 广告没接好时 ResultView 应该直接灰掉复活按钮，而不是点一次弹「广告加载失败」。
+     */
+    canRevive(): boolean {
+        return (
+            !this.disposed &&
+            this.phase === 'failed' &&
+            this.level !== null &&
+            this.reviveLeft > 0 &&
+            services().ads.isRewardedAvailable()
+        );
+    }
+
     /** 复活：走广告，Completed 后恢复计时 */
     revive(): void {
-        if (this.disposed || this.phase !== 'failed' || this.level === null) {
-            return;
-        }
-        if (this.reviveLeft <= 0) {
+        if (!this.canRevive()) {
             return;
         }
         const token = this.sessionTokenValue;

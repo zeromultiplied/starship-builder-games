@@ -68,6 +68,7 @@ export const STRINGS: Record<string, string> = {
   powerup_assist: '协助安装',
   powerup_revive: '复活',
   powerup_empty: '额度已用完，看广告可补充',
+  powerup_sold_out: '已用完',
 
   // ---- 广告 ----
   ad_watching: '广告播放中',
