@@ -1,12 +1,14 @@
 /**
- * 关卡选择（scripts/ui/LevelSelectView.ts）
+ * 星图（scripts/ui/LevelSelectView.ts）
  *
  * 顶部是整船进度（船体 % + 星章 /720），下面一张棘原星的星球地图：
  * 10 个章节对应 10 个打捞点，每个点显示本章打捞箱数（x/24）与星章数，
  * 点击已解锁的打捞点弹出该章节的 24 个「编号箱位」（6×4）。
  *
- * 面板里还有本章三条目标（箱位 / 星章 / 三星箱位）：这三项全部由存档真实数据算出，
- * 不编造阈值——达成条件等产品定义后再补判定的勾选态。
+ * 面板里还有本章三条目标（箱位 / 星章 / 三星箱位）：三项全部由存档真实数据算出并标注达成态，
+ * 不编造阈值——奖励等到阶段 C 再接。
+ *
+ * 统计口径统一走 core/progress.ts，首页仪表与这里共用同一份实现。
  */
 
 import {
@@ -24,11 +26,17 @@ import {
 } from 'cc';
 import { ViewId } from '../core/EventBus';
 import { CHAPTERS, ChapterDef, LEVELS_PER_CHAPTER, TOTAL_LEVELS } from '../config/levels';
-import { SYSTEMS, SYSTEM_ORDER } from '../config/ship';
+import { SYSTEMS } from '../config/ship';
+import { levelArt } from '../config/art';
 import { LEVELS } from '../core/levelgen';
+import {
+    chapterStats,
+    currentChapterIndex,
+    overallStats,
+} from '../core/progress';
 import { STRINGS } from '../config/strings';
 import { services } from '../core/Services';
-import { THEME } from './theme';
+import { colorFromHex, THEME, withAlpha } from './theme';
 import {
     addButton,
     addLabel,
@@ -68,7 +76,7 @@ const SITE_STATS_WIDTH = 120;
 const SITE_BUTTON_SIZE = THEME.touch.min;
 const BOTTOM_Y = 76;
 const BOTTOM_WIDTH = 186;
-const BOTTOM_HEIGHT = 60;
+const BOTTOM_HEIGHT = THEME.touch.min;
 
 /** 10 个着陆点：蜿蜒的路线，落在地形上（坐标与 bg_planet_map 的地标对齐，不要随意挪） */
 const SITES: ReadonlyArray<{ x: number; y: number }> = [
@@ -106,21 +114,28 @@ const GRID_ROW_STEP = 76;
 const GRID_FIRST_ROW_Y = 30;
 const BOX_SIZE = 44;
 const BOX_HIT = THEME.touch.min;
-const BOX_RADIUS = 10;
+const BOX_RADIUS = THEME.radius.chip;
 const BOX_STAR_SIZE = 9;
 const BOX_STAR_GAP = 2;
 /** 编号上移、小星贴在箱位底部，避免相邻两行的箱位互相压住 */
 const BOX_NUMBER_Y = 5;
 const BOX_STAR_Y = -BOX_SIZE / 2 + 8;
 const PANEL_BUTTON_WIDTH = 220;
-const PANEL_BUTTON_HEIGHT = 58;
+const PANEL_BUTTON_HEIGHT = THEME.touch.min;
+
+/** 三条本章目标的标题（顺序与 refreshChapter 里 values 的顺序一致） */
+const OBJECTIVE_TITLES: readonly string[] = [
+    STRINGS.select_obj_boxes,
+    STRINGS.select_obj_stars,
+    STRINGS.select_obj_three,
+];
 
 type NodeState = 'cleared' | 'next' | 'playable' | 'locked';
 
 interface SiteView {
     readonly chapter: number;
     readonly badge: Graphics;
-    readonly emblem: Sprite;
+    readonly emblem: ChapterEmblem;
     readonly progress: Graphics;
     readonly stats: Label;
     readonly lock: Node;
@@ -145,68 +160,73 @@ interface ObjectiveRow {
     readonly value: Label;
 }
 
-interface ChapterStats {
-    cleared: number;
-    stars: number;
-    threeStar: number;
+/** 章节徽章：贴图类系统徽章，或第 9/10 章用 Graphics 画的专属记号 */
+interface ChapterEmblem {
+    /** 解锁状态变化时重新上色 */
+    paint(unlocked: boolean): void;
 }
 
-function currentChapter(): number {
-    const save = services().save.get();
-    const clamped = Math.min(Math.max(0, save.unlockedIndex), LEVELS.length - 1);
-    return LEVELS[clamped].chapterIndex;
-}
+/**
+ * 章节徽章：前 8 章有系统徽章贴图（emblem_<system>），第 9/10 章的巢穴与星门没有独立贴图。
+ * 这两章用配置里的主题色（config/art.ts 的 LEVEL_ART.accent）画专属记号，
+ * 不再回退到 hull / engine 的徽章（F4）。贴图待美术补，替换时只改本函数。
+ */
+function createChapterEmblem(parent: Node, chapter: ChapterDef): ChapterEmblem {
+    const systemId = chapter.regionSystemId;
+    const node = createNode('emblem', parent);
+    setSize(node, SITE_EMBLEM, SITE_EMBLEM);
+    const accent = colorFromHex(levelArt(systemId).accent);
 
-/** 章节徽章：第 9/10 章的巢穴 / 星门没有独立徽章，轮转回真实系统徽章 */
-function chapterEmblem(chapter: ChapterDef): string {
-    if (SYSTEMS[chapter.regionSystemId] !== undefined) {
-        return systemEmblem(chapter.regionSystemId);
+    if (SYSTEMS[systemId] !== undefined) {
+        const sprite = addSprite(node, services().assets.getSpriteFrame(systemEmblem(systemId)));
+        return {
+            paint(unlocked: boolean): void {
+                sprite.color = unlocked
+                    ? withAlpha(THEME.color.white, 235)
+                    : withAlpha(THEME.color.textDim, 140);
+            },
+        };
     }
-    const fallback = SYSTEM_ORDER[chapter.index % SYSTEM_ORDER.length];
-    return systemEmblem(fallback);
-}
 
-function chapterStats(chapterIndex: number): ChapterStats {
-    const save = services().save.get();
-    const start = chapterIndex * LEVELS_PER_CHAPTER;
-    let cleared = 0;
-    let stars = 0;
-    let threeStar = 0;
-    for (let i = 0; i < LEVELS_PER_CHAPTER; i++) {
-        const level = LEVELS[start + i];
-        if (level === undefined) {
-            continue;
-        }
-        const value = save.stars[level.id] ?? 0;
-        if (value > 0) {
-            cleared += 1;
-            stars += value;
-            if (value >= 3) {
-                threeStar += 1;
+    const graphics = node.addComponent(Graphics);
+    const paint = (unlocked: boolean): void => {
+        const color = unlocked ? accent : withAlpha(THEME.color.textDim, 140);
+        const half = SITE_EMBLEM / 2;
+        graphics.clear();
+        graphics.strokeColor = color;
+        graphics.fillColor = color;
+        graphics.lineWidth = 3;
+        if (systemId === 'nest') {
+            // 巢穴：三层同心「窝」+ 三道爪痕
+            for (const radius of [17, 11, 5]) {
+                graphics.circle(0, 0, radius);
+                graphics.stroke();
             }
+            for (const degree of [90, 210, 330]) {
+                const angle = (degree * Math.PI) / 180;
+                graphics.moveTo(Math.cos(angle) * 5, Math.sin(angle) * 5);
+                graphics.lineTo(Math.cos(angle) * (half + 6), Math.sin(angle) * (half + 6));
+                graphics.stroke();
+            }
+            return;
         }
-    }
-    return { cleared, stars, threeStar };
-}
-
-/** 全船进度：已修复箱数与星章总数（存档真实数据） */
-function overallStats(): ChapterStats {
-    const stars = services().save.get().stars;
-    let cleared = 0;
-    let total = 0;
-    let threeStar = 0;
-    for (const level of LEVELS) {
-        const value = stars[level.id] ?? 0;
-        if (value <= 0) {
-            continue;
+        // 星门：外环 + 四向辐条 + 中心菱形
+        graphics.circle(0, 0, 16);
+        graphics.stroke();
+        for (const degree of [0, 90, 180, 270]) {
+            const angle = (degree * Math.PI) / 180;
+            graphics.moveTo(Math.cos(angle) * 16, Math.sin(angle) * 16);
+            graphics.lineTo(Math.cos(angle) * (half + 5), Math.sin(angle) * (half + 5));
+            graphics.stroke();
         }
-        cleared += 1;
-        total += value;
-        if (value >= 3) {
-            threeStar += 1;
-        }
-    }
-    return { cleared, stars: total, threeStar };
+        graphics.moveTo(0, 6);
+        graphics.lineTo(6, 0);
+        graphics.lineTo(0, -6);
+        graphics.lineTo(-6, 0);
+        graphics.close();
+        graphics.fill();
+    };
+    return { paint };
 }
 
 function nodeState(stars: number, unlocked: boolean, isNext: boolean): NodeState {
@@ -275,7 +295,7 @@ export class LevelSelectView implements View {
 
         this.buildRoute(root);
         this.buildSites(root);
-        this.chapterIndex = currentChapter();
+        this.chapterIndex = currentChapterIndex(services().save.get());
         this.buildChapterLayer(root);
 
         const backButton = new TextButton(
@@ -299,11 +319,13 @@ export class LevelSelectView implements View {
     show(): void {
         this.node.active = true;
         this.closeChapter();
-        this.chapterIndex = currentChapter();
+        this.chapterIndex = currentChapterIndex(services().save.get());
         this.refresh();
     }
 
     hide(): void {
+        // 隐藏即停脉冲：否则当前打捞点的 repeatForever 会在页面不可见时继续跑（S-1）
+        this.stopPulses();
         this.closeChapter();
         this.node.active = false;
     }
@@ -318,7 +340,7 @@ export class LevelSelectView implements View {
         const route = createNode('route', root);
         setSize(route, THEME.design.width, THEME.design.height);
         const g = route.addComponent(Graphics);
-        g.fillColor = new Color(63, 214, 224, 90);
+        g.fillColor = withAlpha(THEME.color.primary, 90);
         g.lineWidth = 2;
         const ox = -THEME.design.width / 2;
         const oy = -THEME.design.height / 2;
@@ -362,9 +384,7 @@ export class LevelSelectView implements View {
             setSize(badgeNode, SITE_BUTTON_SIZE, SITE_BUTTON_SIZE);
             const badge = badgeNode.addComponent(Graphics);
 
-            const emblemNode = createNode('emblem', siteNode);
-            setSize(emblemNode, SITE_EMBLEM, SITE_EMBLEM);
-            const emblem = addSprite(emblemNode, services().assets.getSpriteFrame(chapterEmblem(chapter)));
+            const emblem = createChapterEmblem(siteNode, chapter);
 
             const nameNode = createNode('name', siteNode);
             addLabel(nameNode, chapter.name, {
@@ -458,11 +478,7 @@ export class LevelSelectView implements View {
         });
         setPos(statsNode, 0, PANEL_STATS_Y);
 
-        const objectiveSpecs: string[] = [
-            STRINGS.select_obj_boxes,
-            STRINGS.select_obj_stars,
-            STRINGS.select_obj_three,
-        ];
+        const objectiveSpecs: readonly string[] = OBJECTIVE_TITLES;
         for (let i = 0; i < objectiveSpecs.length; i++) {
             this.objectives.push(
                 this.createObjectiveRow(
@@ -582,7 +598,7 @@ export class LevelSelectView implements View {
     }
 
     private openChapter(index: number): void {
-        const maxChapter = currentChapter();
+        const maxChapter = currentChapterIndex(services().save.get());
         if (index > maxChapter) {
             return;
         }
@@ -614,22 +630,21 @@ export class LevelSelectView implements View {
 
     private refresh(): void {
         this.stopPulses();
-        const maxChapter = currentChapter();
+        const save = services().save.get();
+        const maxChapter = currentChapterIndex(save);
 
-        const overall = overallStats();
+        const overall = overallStats(save);
         const hullRatio = TOTAL_LEVELS === 0 ? 0 : overall.cleared / TOTAL_LEVELS;
         this.overallLabel.string = `${STRINGS.select_overall} ${Math.round(hullRatio * 100)}% · ${STRINGS.level_stars} ${overall.stars}/${TOTAL_LEVELS * 3}`;
         this.drawBar(this.overallBar, OVERALL_BAR_WIDTH, OVERALL_BAR_HEIGHT, hullRatio, THEME.color.primary);
 
         for (const site of this.sites) {
-            const stats = chapterStats(site.chapter);
+            const stats = chapterStats(save, site.chapter);
             const unlocked = site.chapter <= maxChapter;
             const active = site.chapter === maxChapter;
             const cleared = stats.cleared >= LEVELS_PER_CHAPTER;
 
-            site.emblem.color = unlocked
-                ? new Color(255, 255, 255, 235)
-                : new Color(110, 128, 160, 140);
+            site.emblem.paint(unlocked);
 
             // Graphics 的 fill / stroke 是立即绘制的，改颜色后必须重画一遍
             const badge = site.badge;
@@ -641,7 +656,7 @@ export class LevelSelectView implements View {
                     ? THEME.color.textSecondary
                     : THEME.color.line;
             badge.clear();
-            badge.fillColor = new Color(9, 16, 32, 235);
+            badge.fillColor = withAlpha(THEME.color.panelDeep, 235);
             badge.strokeColor = edge;
             badge.lineWidth = 3;
             badge.circle(0, 0, SITE_RADIUS);
@@ -685,32 +700,40 @@ export class LevelSelectView implements View {
     private refreshChapter(): void {
         const save = services().save.get();
         const start = this.chapterIndex * LEVELS_PER_CHAPTER;
-        const stats = chapterStats(this.chapterIndex);
+        const stats = chapterStats(save, this.chapterIndex);
 
         this.chapterStats.string = `${STRINGS.select_chapter_boxes} ${stats.cleared}/${LEVELS_PER_CHAPTER} · ${STRINGS.level_stars} ${stats.stars}/${LEVELS_PER_CHAPTER * 3}`;
 
-        // 三条本章目标：只展示真实统计值，达成判定等产品定义
-        const values: Array<{ text: string; ratio: number; color: Color }> = [
+        // 三条本章目标：数值与达成态全部由存档真实数据算（不算奖励，奖励留到阶段 C）
+        const values: Array<{ text: string; ratio: number; color: Color; done: boolean }> = [
             {
                 text: `${stats.cleared}/${LEVELS_PER_CHAPTER}`,
                 ratio: stats.cleared / LEVELS_PER_CHAPTER,
                 color: THEME.color.primary,
+                done: stats.cleared >= LEVELS_PER_CHAPTER,
             },
             {
                 text: `${stats.stars}/${LEVELS_PER_CHAPTER * 3}`,
                 ratio: stats.stars / (LEVELS_PER_CHAPTER * 3),
                 color: THEME.color.accent,
+                done: stats.stars >= LEVELS_PER_CHAPTER * 3,
             },
             {
                 text: `${stats.threeStar}/${LEVELS_PER_CHAPTER}`,
                 ratio: stats.threeStar / LEVELS_PER_CHAPTER,
                 color: THEME.color.correct,
+                done: stats.threeStar >= LEVELS_PER_CHAPTER,
             },
         ];
         for (let i = 0; i < this.objectives.length; i++) {
             const row = this.objectives[i];
             const value = values[i];
             row.value.string = value.text;
+            row.value.color = value.done ? THEME.color.correct : THEME.color.textPrimary;
+            row.label.string = value.done
+                ? `${STRINGS.select_obj_done} ${OBJECTIVE_TITLES[i]}`
+                : OBJECTIVE_TITLES[i];
+            row.label.color = value.done ? THEME.color.correct : THEME.color.textSecondary;
             this.drawBar(row.bar, PANEL_TEXT_WIDTH, OBJECTIVE_BAR_HEIGHT, value.ratio, value.color);
         }
 
@@ -774,7 +797,7 @@ export class LevelSelectView implements View {
     ): void {
         const clamped = Math.min(1, Math.max(0, ratio));
         graphics.clear();
-        graphics.fillColor = new Color(8, 14, 28, 220);
+        graphics.fillColor = withAlpha(THEME.color.track, 220);
         graphics.roundRect(-width / 2, -height / 2, width, height, height / 2);
         graphics.fill();
         if (clamped <= 0) {

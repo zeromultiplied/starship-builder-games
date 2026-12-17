@@ -1,12 +1,13 @@
 /**
  * 结算面板（scripts/ui/ResultView.ts）
  *
- * 胜利态：星级 → 三格成绩（错放 / 最高连击 / 手册进度）→ 新解锁零件 → 整理度与前后对比占位 → 操作按钮。
- * 失败态：时间耗尽说明 + 复活（按 canRevive 灰化）/ 重试 / 回营地。
+ * 胜利态：评级 + 星级 → 三格成绩（错放 / 最高连击 / 手册进度）→ 新解锁零件 → 操作按钮。
+ * 失败态：时间耗尽说明 + 复活（按不可用原因灰化并给出对应文案）/ 重试 / 回营地。
  * 按钮回调由 GameView 传入，面板自身不关闭（由 GameView 负责 close()，以便复活走广告时面板能等到结果）。
  *
- * 占位说明：「整理度」和「修复前后对比图」依赖整理层（阶段 B），这里只留结构，
- * 不填任何伪造数值——灰框 + 「待整理层接入」文案，等阶段 B 接入真实数据后替换。
+ * 评级由 core/rules.ts 的 rateResult 用「星级 + 错放 + 剩余时间比例」算出，纯逻辑可单测。
+ * 整理度与修复前后对比依赖整理层（阶段 B）：本轮不渲染任何占位文案，
+ * 发布构建里不允许出现「待接入 / 阶段 B」这类开发术语。
  */
 
 import {
@@ -17,9 +18,11 @@ import {
     VerticalTextAlignment,
 } from 'cc';
 import { services } from '../core/Services';
+import { LevelRating, rateResult } from '../core/rules';
 import { spawnFx } from '../fx/Flipbook';
 import { PARTS, PART_IDS, PartDef, partSpritePath } from '../config/parts';
 import { STRINGS } from '../config/strings';
+import type { ReviveBlockReason } from '../game/LevelController';
 import { THEME } from './theme';
 import {
     addLabel,
@@ -42,7 +45,8 @@ const PANEL_WIDTH = THEME.design.width - THEME.spacing.lg * 2;
 const PADDING = THEME.spacing.lg;
 const TEXT_WIDTH = PANEL_WIDTH - PADDING * 2;
 const BUTTON_WIDTH = TEXT_WIDTH;
-const BUTTON_HEIGHT = THEME.radius.button * 2;
+/** 所有按钮统一 72：低于 72 设计像素的命中区在真机上点不准 */
+const BUTTON_HEIGHT = THEME.touch.min;
 const TITLE_HEIGHT = THEME.fontSize.title + THEME.spacing.sm;
 const GAP = THEME.spacing.sm;
 const STAR_SIZE = 60;
@@ -58,20 +62,26 @@ const SMALL_BUTTON_WIDTH = (BUTTON_WIDTH - GAP * 2) / 3;
 const STAT_ROW_HEIGHT = 88;
 const STAT_GAP = THEME.spacing.sm;
 const STAT_WIDTH = (TEXT_WIDTH - STAT_GAP * 2) / 3;
-/** 整理度占位（阶段 B） */
-const TIDY_HEIGHT = 64;
-/** 前后对比图占位（阶段 B） */
-const COMPARE_HEIGHT = 92;
+
+/** 评级徽章：与星级同一行，左侧，不额外占高度 */
+const RATING_WIDTH = 84;
+const RATING_HEIGHT = 60;
+const RATING_X = -TEXT_WIDTH / 2 + RATING_WIDTH / 2 + THEME.spacing.xs;
 
 /** 结算页的最高连击文案前缀，数字由界面拼接 */
 const COMBO_RESULT_PREFIX = '×';
 /** 手册进度文案：已解锁 / 总数，数字由界面拼接 */
 const MANUAL_PROGRESS_SEPARATOR = '/';
+/** 折叠文案里的占位符（模板串在 config/strings 里） */
+const NEW_PARTS_NAME_SLOT = '{name}';
+const NEW_PARTS_COUNT_SLOT = '{count}';
 
 export interface WinResultData {
     mode: 'win';
     stars: number;
     remaining: number;
+    /** 本关限时，评级要用剩余时间比例 */
+    timeLimit: number;
     /** 本局错放次数 */
     wrongCount: number;
     /** 本局最高连击 */
@@ -86,7 +96,8 @@ export interface WinResultData {
 
 export interface FailResultData {
     mode: 'fail';
-    canRevive: boolean;
+    /** 复活不可用的原因，决定灰化理由与文案（M-3） */
+    reviveReason: ReviveBlockReason;
     onRevive: () => void;
     onRetry: () => void;
     onBack: () => void;
@@ -168,6 +179,9 @@ export class ResultView {
             const path = i < data.stars ? UI_ASSET.iconStarOn : UI_ASSET.iconStarOff;
             addSprite(star, assets.getSpriteFrame(path));
         }
+        // 评级 S / A / B：与星级同排，左侧徽章，不额外占高度
+        const rating = rateResult(data.stars, data.wrongCount, data.remaining, data.timeLimit);
+        this.addRating(starsRow, rating);
 
         // 三格成绩：错放 / 最高连击 / 手册进度
         const manual = manualProgress();
@@ -209,7 +223,7 @@ export class ResultView {
                 const icon = createNode(`part_${i}`, iconsRow);
                 setSize(icon, iconSize, iconSize);
                 setPos(icon, (i - (count - 1) / 2) * step, 0);
-                addRoundedRect(icon, iconSize, iconSize, 10, THEME.color.panelDeep, {
+                addRoundedRect(icon, iconSize, iconSize, THEME.radius.chip, THEME.color.panelDeep, {
                     strokeColor: THEME.color.line,
                 });
                 // 一个节点只能挂一个渲染组件：贴图必须放在子节点上
@@ -222,28 +236,12 @@ export class ResultView {
                 panel,
                 stack,
                 count > 5
-                    ? `${partName(data.newParts[0])} 等 ${count} 件`
+                    ? STRINGS.result_new_parts_more
+                          .replace(NEW_PARTS_NAME_SLOT, partName(data.newParts[0]))
+                          .replace(NEW_PARTS_COUNT_SLOT, String(count))
                     : data.newParts.map(partName).join('、'),
             );
         }
-
-        // 整理度：依赖整理层（阶段 B），先留结构
-        this.addPlaceholder(
-            panel,
-            stack.next(TIDY_HEIGHT, GAP),
-            TIDY_HEIGHT,
-            STRINGS.result_tidy_title,
-            STRINGS.result_tidy_pending,
-        );
-
-        // 修复前后对比图：同样依赖整理层，先留结构
-        this.addPlaceholder(
-            panel,
-            stack.next(COMPARE_HEIGHT, GAP),
-            COMPARE_HEIGHT,
-            STRINGS.result_compare_title,
-            STRINGS.result_compare_hint,
-        );
 
         if (data.hasNext) {
             const next = new TextButton(panel, STRINGS.btn_next_level, data.onNext, {
@@ -266,20 +264,15 @@ export class ResultView {
 
         this.addTitle(panel, stack, STRINGS.fail_title, THEME.color.wrong);
         this.addLine(panel, stack, STRINGS.fail_desc, THEME.color.textPrimary);
-        this.addLine(
-            panel,
-            stack,
-            data.canRevive ? STRINGS.fail_revive_desc : STRINGS.fail_revive_used,
-            THEME.color.textSecondary,
-        );
+        this.addLine(panel, stack, reviveHint(data.reviveReason), THEME.color.textSecondary);
 
-        // 复活入口：广告不可用 / 次数用完时直接灰掉，不再让玩家点了没反应
+        // 复活入口：广告不可用 / 次数用完时直接灰掉，并按原因给出不同文案
         const revive = new TextButton(panel, STRINGS.btn_revive, data.onRevive, {
             width: BUTTON_WIDTH,
             height: BUTTON_HEIGHT,
         });
         setPos(revive.node, 0, stack.next(BUTTON_HEIGHT, GAP));
-        revive.setEnabled(data.canRevive);
+        revive.setEnabled(data.reviveReason === 'ok');
 
         const retry = new TextButton(panel, STRINGS.btn_retry, data.onRetry, {
             width: BUTTON_WIDTH,
@@ -294,6 +287,43 @@ export class ResultView {
             textColor: THEME.color.textPrimary,
         });
         setPos(back.node, 0, stack.next(BUTTON_HEIGHT, 0));
+    }
+
+    /** 评级徽章：底框 + 字母 + 「评级」小字（一个节点只能挂一个渲染组件，所以分三个子节点） */
+    private addRating(parent: Node, rating: LevelRating): void {
+        const chip = createNode('rating', parent);
+        setSize(chip, RATING_WIDTH, RATING_HEIGHT);
+        setPos(chip, RATING_X, 0);
+
+        const color = RATING_COLORS[rating];
+        addRoundedRect(chip, RATING_WIDTH, RATING_HEIGHT, THEME.radius.chip, THEME.color.panelDeep, {
+            strokeColor: color,
+            strokeWidth: 2,
+            opacity: 235,
+        });
+
+        const letterNode = createNode('letter', chip);
+        addLabel(letterNode, rating, {
+            fontSize: THEME.fontSize.heading,
+            color,
+            bold: true,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: RATING_WIDTH,
+            height: THEME.fontSize.heading + THEME.spacing.xs,
+        });
+        setPos(letterNode, 0, 8);
+
+        const captionNode = createNode('caption', chip);
+        addLabel(captionNode, STRINGS.result_rating_label, {
+            fontSize: THEME.fontSize.tiny,
+            color: THEME.color.textSecondary,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: RATING_WIDTH,
+            height: THEME.fontSize.tiny + THEME.spacing.xs,
+        });
+        setPos(captionNode, 0, -18);
     }
 
     private addTitle(panel: Node, stack: VerticalStack, text: string, color: Color): void {
@@ -358,7 +388,7 @@ export class ResultView {
         setSize(cell, STAT_WIDTH, STAT_ROW_HEIGHT - THEME.spacing.xs);
         setPos(cell, column * (STAT_WIDTH + STAT_GAP), 0);
 
-        addRoundedRect(cell, STAT_WIDTH, STAT_ROW_HEIGHT - THEME.spacing.xs, 12, THEME.color.panelDeep, {
+        addRoundedRect(cell, STAT_WIDTH, STAT_ROW_HEIGHT - THEME.spacing.xs, THEME.radius.chip, THEME.color.panelDeep, {
             strokeColor: THEME.color.line,
             opacity: 235,
         });
@@ -387,49 +417,6 @@ export class ResultView {
         setPos(labelNode, 0, -22);
     }
 
-    /**
-     * 阶段 B 占位块：只有标题与「待接入」说明，不填任何数值。
-     * 用一个虚线感的灰框标出位置，接入整理层后换成真实内容。
-     */
-    private addPlaceholder(
-        panel: Node,
-        y: number,
-        height: number,
-        title: string,
-        hint: string,
-    ): void {
-        const block = createNode('placeholder', panel);
-        setSize(block, TEXT_WIDTH, height);
-        setPos(block, 0, y);
-        addRoundedRect(block, TEXT_WIDTH, height, 12, THEME.color.panelDeep, {
-            strokeColor: THEME.color.textDim,
-            strokeWidth: 1,
-            opacity: 150,
-        });
-
-        const titleNode = createNode('title', block);
-        addLabel(titleNode, title, {
-            fontSize: THEME.fontSize.caption,
-            color: THEME.color.textSecondary,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: TEXT_WIDTH,
-            height: THEME.fontSize.caption + THEME.spacing.xs,
-        });
-        setPos(titleNode, 0, height / 2 - THEME.spacing.md - 4);
-
-        const hintNode = createNode('hint', block);
-        addLabel(hintNode, hint, {
-            fontSize: THEME.fontSize.tiny,
-            color: THEME.color.textDim,
-            hAlign: HorizontalTextAlignment.CENTER,
-            vAlign: VerticalTextAlignment.CENTER,
-            width: TEXT_WIDTH,
-            height: THEME.fontSize.tiny + THEME.spacing.xs,
-        });
-        setPos(hintNode, 0, -height / 2 + THEME.spacing.md + 4);
-    }
-
     private addSmallButton(row: Node, column: number, text: string, handler: () => void): void {
         const button = new TextButton(
             row,
@@ -449,7 +436,7 @@ export class ResultView {
 }
 
 function winPanelHeight(data: WinResultData): number {
-    // 顺序必须与 buildWin 的 stack.next() 调用顺序一致
+    // 顺序必须与 buildWin 的 stack.next() 调用顺序一致（评级与星级同排，不占额外行）
     const rows = [
         TITLE_HEIGHT,
         STAR_SIZE,
@@ -460,13 +447,27 @@ function winPanelHeight(data: WinResultData): number {
     if (data.newParts.length > 0) {
         rows.push(PART_ICON_SIZE, CAPTION_HEIGHT);
     }
-    rows.push(TIDY_HEIGHT, COMPARE_HEIGHT);
     if (data.hasNext) {
         rows.push(BUTTON_HEIGHT);
     }
     rows.push(BUTTON_HEIGHT);
     return stackHeight(rows);
 }
+
+/** 复活不可用原因 → 结算页文案（次数用完 / 广告不可用 必须分开说） */
+function reviveHint(reason: ReviveBlockReason): string {
+    if (reason === 'ok') {
+        return STRINGS.fail_revive_desc;
+    }
+    return reason === 'used' ? STRINGS.fail_revive_used : STRINGS.fail_revive_ad_unavailable;
+}
+
+/** 评级配色：S 金、A 青、B 次级文字色 */
+const RATING_COLORS: Record<LevelRating, Color> = {
+    S: THEME.color.accent,
+    A: THEME.color.primary,
+    B: THEME.color.textSecondary,
+};
 
 function failPanelHeight(): number {
     return stackHeight([

@@ -18,9 +18,19 @@ import {
     comboTimeReward,
     judgePlacement,
     nextCombo,
+    rateResult,
+    shouldShowStory,
     shuffle,
     starsFor,
 } from '../assets/game/scripts/core/rules';
+import {
+    chapterStats,
+    currentChapterIndex,
+    hullRatio,
+    overallStats,
+    unlockedLevelIndex,
+    ProgressSave,
+} from '../assets/game/scripts/core/progress';
 import {
     LEVELS,
     generateLevel,
@@ -567,4 +577,103 @@ test('生命周期：既没有平台 API 也没有 document 时返回空订阅�
     offHide();
     offShow();
     ok(!adapter.isMiniGame());
+});
+
+// ---------------------------------------------------------------- 存档统计（core/progress）
+
+function emptySave(): ProgressSave {
+    return { stars: {}, unlockedIndex: 0 };
+}
+
+test('进度：空存档的所有统计都是 0', () => {
+    const save = emptySave();
+    deepStrictEqual(chapterStats(save, 0), { cleared: 0, stars: 0, threeStar: 0 });
+    deepStrictEqual(overallStats(save), { cleared: 0, stars: 0, threeStar: 0 });
+    equal(hullRatio(save), 0);
+});
+
+test('进度：章节统计只算本章，星章与三星箱位分开计', () => {
+    const save: ProgressSave = {
+        stars: {
+            [LEVELS[0].id]: 3,
+            [LEVELS[1].id]: 2,
+            [LEVELS[LEVELS_PER_CHAPTER].id]: 3,
+        },
+        unlockedIndex: LEVELS_PER_CHAPTER + 1,
+    };
+    deepStrictEqual(chapterStats(save, 0), { cleared: 2, stars: 5, threeStar: 1 });
+    deepStrictEqual(chapterStats(save, 1), { cleared: 1, stars: 3, threeStar: 1 });
+});
+
+test('进度：越界章节返回全 0，不抛异常', () => {
+    const save = emptySave();
+    deepStrictEqual(chapterStats(save, -1), { cleared: 0, stars: 0, threeStar: 0 });
+    deepStrictEqual(chapterStats(save, CHAPTERS.length + 3), { cleared: 0, stars: 0, threeStar: 0 });
+});
+
+test('进度：全船统计与船体比例同源', () => {
+    const save: ProgressSave = {
+        stars: { [LEVELS[0].id]: 3, [LEVELS[1].id]: 1, [LEVELS[200].id]: 3 },
+        unlockedIndex: 10,
+    };
+    const overall = overallStats(save);
+    equal(overall.cleared, 3);
+    equal(overall.stars, 7);
+    equal(overall.threeStar, 2);
+    equal(hullRatio(save), 3 / TOTAL_LEVELS);
+});
+
+test('进度：当前箱与当前章节收敛到合法范围', () => {
+    equal(unlockedLevelIndex({ stars: {}, unlockedIndex: -5 }), 0);
+    equal(unlockedLevelIndex({ stars: {}, unlockedIndex: TOTAL_LEVELS + 99 }), TOTAL_LEVELS - 1);
+    equal(currentChapterIndex({ stars: {}, unlockedIndex: 0 }), 0);
+    equal(currentChapterIndex({ stars: {}, unlockedIndex: LEVELS_PER_CHAPTER }), 1);
+    equal(
+        currentChapterIndex({ stars: {}, unlockedIndex: TOTAL_LEVELS + 99 }),
+        CHAPTERS[CHAPTERS.length - 1].index,
+    );
+});
+
+// ---------------------------------------------------------------- 结算评级
+
+test('评级：三星、零错放且时间充裕 = S', () => {
+    equal(rateResult(3, 0, 40, 60), 'S');
+});
+
+test('评级：三星但错放或时间偏紧降到 A', () => {
+    equal(rateResult(3, 1, 40, 60), 'A');
+    equal(rateResult(3, 0, 12, 60), 'A');
+});
+
+test('评级：两星是 A 的天花板，错放过多或一星落 B', () => {
+    equal(rateResult(2, 1, 30, 60), 'A');
+    equal(rateResult(2, 3, 30, 60), 'B');
+    equal(rateResult(1, 0, 30, 60), 'B');
+});
+
+test('评级：限时为 0 时不除零，按 B 处理', () => {
+    equal(rateResult(3, 0, 10, 0), 'B');
+});
+
+// ---------------------------------------------------------------- 剧情节流
+
+test('剧情节流：章首、抢修关、每 7 箱弹，普通关不弹', () => {
+    ok(shouldShowStory({ index: 0, isChapterStart: true, isBoss: false }));
+    ok(shouldShowStory({ index: 7, isChapterStart: false, isBoss: false }));
+    ok(shouldShowStory({ index: 23, isChapterStart: false, isBoss: true }));
+    ok(!shouldShowStory({ index: 5, isChapterStart: false, isBoss: false }));
+    ok(!shouldShowStory({ index: 6, isChapterStart: false, isBoss: false }));
+});
+
+test('剧情节流：真实 240 关里章首与抢修关必弹，整体比例低于 30%', () => {
+    let shown = 0;
+    for (const level of LEVELS) {
+        if (shouldShowStory(level)) {
+            shown += 1;
+        }
+        if (level.isChapterStart || level.isBoss) {
+            ok(shouldShowStory(level));
+        }
+    }
+    ok(shown < LEVELS.length * 0.3);
 });

@@ -1,12 +1,12 @@
 /**
  * 营地主页（scripts/ui/HomeView.ts）
  *
- * 结构（自上而下）：三个仪表盘（船体完整度 / 手册进度 / 今日印章）→ 打捞箱卡片（点箱子进选关）
- * → 阿岚的日志便签（-2° 旋转 + 顶部胶带）→ 底部四个标签。
- * 不再有「继续修船」大按钮：进入关卡的动作收在打捞箱卡片上。
+ * 结构（自上而下）：三个仪表盘（船体完整度 / 手册进度 / 今日印章）→ 打捞箱卡片（点箱子直接进当前箱）
+ * → 次级「继续上次」→ 阿岚的日志便签（-2° 旋转 + 顶部胶带）→ 底部四个标签。
+ * 打捞箱是主入口：整张卡片可点，直接进入当前解锁的那一箱；老玩家想复核进度走底部「星图」。
  *
- * 数据口径：只展示存档里真实存在的数据。
- *   - 船体完整度：已修复（有星）的关数 / 240
+ * 数据口径：只展示存档里真实存在的数据，统计统一走 core/progress.ts。
+ *   - 船体完整度：已修复（有星）的箱数 / 240
  *   - 手册进度：已解锁零件数 / 零件总数
  *   - 今日印章：每日印章系统尚未实现，仪表保留位置但不填数字（显示「—」）
  * 背景是阿岚在棘原星的营地（圆窗外的异星夜空 + 工作台），按需加载、离开释放。
@@ -28,6 +28,12 @@ import { CHAPTERS, FIELD_LOGS, LEVELS_PER_CHAPTER } from '../config/levels';
 import { PART_IDS } from '../config/parts';
 import { STRINGS } from '../config/strings';
 import { LEVELS } from '../core/levelgen';
+import {
+    chapterStats,
+    currentChapterIndex,
+    hullRatio,
+    unlockedLevelIndex,
+} from '../core/progress';
 import { services } from '../core/Services';
 import { THEME } from './theme';
 import {
@@ -39,6 +45,7 @@ import {
     setSize,
 } from './UIKit';
 import type { CodexParams } from './CodexView';
+import type { GameParams } from './GameView';
 import { SettingsView } from './SettingsView';
 import {
     createFullScreen,
@@ -86,7 +93,7 @@ const CARD_BAR_HEIGHT = 6;
 /** 日志便签：-2° 旋转 + 顶部半透明胶带 */
 const NOTE_WIDTH = 540;
 const NOTE_HEIGHT = 188;
-const NOTE_Y = 322;
+const NOTE_Y = 280;
 const NOTE_ROTATION = -2;
 const NOTE_TAPE_WIDTH = 148;
 const NOTE_TAPE_ROTATION = 3;
@@ -94,6 +101,11 @@ const NOTE_TEXT_WIDTH = NOTE_WIDTH - THEME.spacing.lg * 2;
 const NOTE_TITLE_HEIGHT = THEME.fontSize.caption + THEME.spacing.xs;
 const NOTE_BODY_LINE = THEME.fontSize.caption + THEME.spacing.xs;
 const NOTE_LOG_LINE = THEME.fontSize.tiny + THEME.spacing.xs;
+
+/** 打捞箱卡片与它下方的次级「继续上次」 */
+const CONTINUE_WIDTH = 200;
+const CONTINUE_HEIGHT = THEME.touch.min;
+const CONTINUE_Y = 430;
 
 /** 底部四个标签 */
 const TAB_COUNT = 4;
@@ -106,43 +118,6 @@ interface Gauge {
     readonly value: Label;
     /** 写入数值文案并让指针指向 ratio（null = 无数据，指针回零，文案按传入值显示） */
     set(text: string, ratio: number | null): void;
-}
-
-interface ChapterProgress {
-    cleared: number;
-    stars: number;
-}
-
-/** 本章通关箱数与小星星总数（只统计存档里已有的星） */
-function chapterProgress(chapterIndex: number): ChapterProgress {
-    const save = services().save.get();
-    const start = chapterIndex * LEVELS_PER_CHAPTER;
-    let cleared = 0;
-    let stars = 0;
-    for (let i = 0; i < LEVELS_PER_CHAPTER; i++) {
-        const level = LEVELS[start + i];
-        if (level === undefined) {
-            continue;
-        }
-        const value = save.stars[level.id] ?? 0;
-        if (value > 0) {
-            cleared += 1;
-            stars += value;
-        }
-    }
-    return { cleared, stars };
-}
-
-/** 全船已修复箱数：有任意星数的关卡都算修好 */
-function clearedLevelCount(): number {
-    const stars = services().save.get().stars;
-    let cleared = 0;
-    for (const level of LEVELS) {
-        if ((stars[level.id] ?? 0) > 0) {
-            cleared += 1;
-        }
-    }
-    return cleared;
 }
 
 export class HomeView implements View {
@@ -235,9 +210,26 @@ export class HomeView implements View {
         setPos(barNode, 0, -CRATE_CARD_HEIGHT / 2 + 26);
         this.crateBar = barNode.addComponent(Graphics);
 
+        // 打捞箱卡片是主入口：整张卡片可点，直接进入当前解锁的那一箱（不再多跳一次星图）
         addButton(card, () => {
-            this.router.show('levelSelect');
+            this.enterCurrentBox();
         }, { scaleOnPress: true });
+
+        // 次级入口「继续上次」：老玩家一眼可见的显式动作，指向同一箱
+        const continueButton = new TextButton(
+            root,
+            STRINGS.home_continue,
+            () => {
+                this.enterCurrentBox();
+            },
+            {
+                width: CONTINUE_WIDTH,
+                height: CONTINUE_HEIGHT,
+                variant: 'secondary',
+                textColor: THEME.color.textPrimary,
+            },
+        );
+        continueButton.place(CENTER_X, CONTINUE_Y);
 
         // 日志便签：暖色面板 + -2° 旋转 + 顶部胶带
         const note = createIronPanel('journal', root, NOTE_WIDTH, NOTE_HEIGHT, {
@@ -363,9 +355,8 @@ export class HomeView implements View {
     private refresh(): void {
         const save = services().save.get();
 
-        const cleared = clearedLevelCount();
-        const hullRatio = LEVELS.length === 0 ? 0 : cleared / LEVELS.length;
-        this.gauges[0].set(`${Math.round(hullRatio * 100)}%`, hullRatio);
+        const hull = hullRatio(save);
+        this.gauges[0].set(`${Math.round(hull * 100)}%`, hull);
 
         const totalParts = PART_IDS.length;
         const codexCount = Math.min(save.codex.length, totalParts);
@@ -375,9 +366,8 @@ export class HomeView implements View {
         // 每日印章系统尚未实现：保留仪表位置，不编造数字
         this.gauges[2].set(STRINGS.home_stamp_pending, null);
 
-        const index = Math.min(Math.max(0, save.unlockedIndex), LEVELS.length - 1);
-        const chapter = CHAPTERS[LEVELS[index].chapterIndex];
-        const progress = chapterProgress(chapter.index);
+        const chapter = CHAPTERS[currentChapterIndex(save)];
+        const progress = chapterStats(save, chapter.index);
         this.crateTitle.string = `${chapter.name}`;
         this.crateStats.string = `${STRINGS.home_crate_count} ${progress.cleared}/${LEVELS_PER_CHAPTER} · ${STRINGS.level_stars} ${progress.stars}/${LEVELS_PER_CHAPTER * 3}`;
         this.drawCrateBar(progress.cleared / LEVELS_PER_CHAPTER);
@@ -386,6 +376,17 @@ export class HomeView implements View {
         this.noteTitle.string = `${STRINGS.home_journal_title} ${chapter.index * 3 + 4}`;
         this.noteTagline.string = chapter.tagline;
         this.noteLogs.string = `${FIELD_LOGS[logStart]}\n${FIELD_LOGS[(logStart + 1) % FIELD_LOGS.length]}`;
+    }
+
+    /** 进入当前解锁箱：存档的 unlockedIndex 直接映射到 LEVELS 里的那一关 */
+    private enterCurrentBox(): void {
+        const save = services().save.get();
+        const level = LEVELS[unlockedLevelIndex(save)];
+        if (level === undefined) {
+            return;
+        }
+        const params: GameParams = { levelId: level.id };
+        this.router.show('game', params);
     }
 
     private drawCrateBar(ratio: number): void {

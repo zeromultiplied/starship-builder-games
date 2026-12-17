@@ -10,11 +10,11 @@
  * 槽位三种状态：empty 空、wrong 错误占用（红色描边）、locked 完成锁定。
  */
 
-import { Color, isValid, Node, Tween, tween, UIOpacity, Vec3 } from 'cc';
+import { isValid, Node, Tween, tween, UIOpacity, Vec3 } from 'cc';
 import { PARTS, partMaskPath } from '../config/parts';
 import { SlotDef } from '../config/ship';
 import { services } from '../core/Services';
-import { THEME } from '../ui/theme';
+import { THEME, withAlpha } from '../ui/theme';
 import { addRoundedRect, addSprite, createNode, setPos, setSize } from '../ui/UIKit';
 
 export type SlotState = 'empty' | 'wrong' | 'locked';
@@ -33,9 +33,6 @@ const ACCENT_STROKE_WIDTH = 4;
 const FRAME_FILL_OPACITY = 200;
 /** 内圈阴影相对槽位边的内缩距离 */
 const FRAME_INNER_INSET = 5;
-
-/** 只描边不填充用的全透明色 */
-const TRANSPARENT = new Color(0, 0, 0, 0);
 
 export class SlotNode {
     readonly def: SlotDef;
@@ -64,12 +61,12 @@ export class SlotNode {
             THEME.color.panelDeep,
             {
                 opacity: FRAME_FILL_OPACITY,
-                strokeColor: new Color(96, 122, 152, 120),
+                strokeColor: withAlpha(THEME.color.slotEdge, 120),
                 strokeWidth: FRAME_STROKE_WIDTH,
             },
         );
         // 向内再描一圈暗线：读起来像船体上被撕开的凹槽，而不是一块 UI 面板
-        frameGraphics.strokeColor = new Color(2, 5, 12, 150);
+        frameGraphics.strokeColor = withAlpha(THEME.color.shadow, 150);
         frameGraphics.lineWidth = 2;
         frameGraphics.roundRect(
             -def.hitW / 2 + FRAME_INNER_INSET,
@@ -98,7 +95,7 @@ export class SlotNode {
         }
 
         const wrong = createNode('wrong', node);
-        addRoundedRect(wrong, def.hitW, def.hitH, THEME.radius.slot, TRANSPARENT, {
+        addRoundedRect(wrong, def.hitW, def.hitH, THEME.radius.slot, THEME.color.clear, {
             strokeColor: THEME.color.wrong,
             strokeWidth: ACCENT_STROKE_WIDTH,
         });
@@ -106,7 +103,7 @@ export class SlotNode {
         this.wrongNode = wrong;
 
         const hint = createNode('hint', node);
-        addRoundedRect(hint, def.hitW, def.hitH, THEME.radius.slot, TRANSPARENT, {
+        addRoundedRect(hint, def.hitW, def.hitH, THEME.radius.slot, THEME.color.clear, {
             strokeColor: THEME.color.accent,
             strokeWidth: ACCENT_STROKE_WIDTH,
         });

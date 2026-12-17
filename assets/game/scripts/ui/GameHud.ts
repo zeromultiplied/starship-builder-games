@@ -135,6 +135,8 @@ export class GameHud {
     private controller: LevelController | null = null;
     /** 上一次显示的连击数：用来判断连击是否上涨，从而决定要不要弹一下 */
     private lastCombo = 0;
+    /** 上一次的道具入口状态：只有状态变化时才重画角标与图标（S-3） */
+    private readonly lastPowerupStates: Partial<Record<PowerupId, PowerupEntryState>> = {};
 
     constructor(parent: Node, handlers: HudHandlers) {
         this.handlers = handlers;
@@ -214,6 +216,10 @@ export class GameHud {
     bind(controller: LevelController | null): void {
         this.controller = controller;
         this.resetCombo();
+        // 换关卡后强制重画一次道具状态：额度与是否可看广告都可能变了
+        for (const id of POWERUP_ORDER) {
+            delete this.lastPowerupStates[id];
+        }
         this.refreshIcons();
         this.refreshPowerups(null);
     }
@@ -276,7 +282,8 @@ export class GameHud {
 
     /**
      * 三个道具按钮的外观与角标。
-     * 状态是瞬时的：每次快照都重算，不缓存；snapshot 为 null 表示还没绑关卡。
+     * 状态是瞬时的：每次快照都重算；只有状态真正变化时才重画 Graphics 角标。
+     * snapshot 为 null 表示还没绑关卡。
      */
     private refreshPowerups(snapshot: LevelSnapshot | null): void {
         for (const id of POWERUP_ORDER) {
@@ -285,11 +292,18 @@ export class GameHud {
             const state: PowerupEntryState =
                 controller === null ? 'no_target' : controller.powerupState(id);
             const quota = snapshot === null ? 0 : Math.max(0, Math.floor(snapshot.powerups[id]));
-            const dimmed = state === 'sold_out' || state === 'no_target';
 
-            // 角标：ready 显示额度、ad 显示 AD、sold_out 隐藏（改由按钮上的「已用完」说明）
+            // 角标文案每次都写（额度会变），角标圆底只在状态变化时重画
             button.count.string = state === 'ad' ? STRINGS.powerup_ad_badge : String(quota);
             button.count.color = state === 'ad' ? THEME.color.panelDeep : THEME.color.bg;
+
+            const changed = this.lastPowerupStates[id] !== state;
+            if (!changed) {
+                continue;
+            }
+            this.lastPowerupStates[id] = state;
+
+            const dimmed = state === 'sold_out' || state === 'no_target';
             paintBadge(button.badgeMark, BADGE_SIZE, badgeColor(state));
             button.badge.active = state !== 'sold_out';
 
@@ -300,7 +314,11 @@ export class GameHud {
             // sold_out：图标缩小上移，底部显示「已用完」
             const soldOut = state === 'sold_out';
             button.stateText.node.active = soldOut;
-            button.icon.setScale(soldOut ? SOLD_OUT_ICON_SCALE : 1, soldOut ? SOLD_OUT_ICON_SCALE : 1, 1);
+            button.icon.setScale(
+                soldOut ? SOLD_OUT_ICON_SCALE : 1,
+                soldOut ? SOLD_OUT_ICON_SCALE : 1,
+                1,
+            );
             button.icon.setPosition(0, soldOut ? SOLD_OUT_ICON_Y : 0, 0);
         }
     }

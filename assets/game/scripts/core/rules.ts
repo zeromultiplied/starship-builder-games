@@ -75,3 +75,59 @@ export function judgePlacement(
     }
     return partId === slotPartId ? 'lock' : 'wrong';
 }
+
+/** 结算评级：S 最好、B 为通关底线（没有 C 档，失败不进结算评级） */
+export type LevelRating = 'S' | 'A' | 'B';
+
+/** S 档要求剩余时间比例下限：只靠星级不够，还要留出余量 */
+const RATING_S_TIME_RATIO = 0.25;
+/** A 档要求剩余时间比例下限 */
+const RATING_A_TIME_RATIO = 0.15;
+/** A 档允许的错放次数上限 */
+const RATING_A_MAX_WRONG = 2;
+
+/**
+ * 结算评级：用「星级 + 错放次数 + 剩余时间比例」三项真实数据算，
+ * 不引入新的隐藏得分，也不依赖阶段 B 的整理度。
+ *   星级本身由剩余时间判定（starsFor），所以三项一起用不会重复计分：
+ *   星级看绝对阈值，时间比例看相对本关的余量。
+ */
+export function rateResult(
+    stars: number,
+    wrongCount: number,
+    remaining: number,
+    timeLimit: number,
+): LevelRating {
+    const ratio = timeLimit > 0 ? Math.min(1, Math.max(0, remaining / timeLimit)) : 0;
+    if (stars >= 3 && wrongCount === 0 && ratio >= RATING_S_TIME_RATIO) {
+        return 'S';
+    }
+    if (stars >= 2 && wrongCount <= RATING_A_MAX_WRONG && ratio >= RATING_A_TIME_RATIO) {
+        return 'A';
+    }
+    return 'B';
+}
+
+/** 故事弹窗节流只需要关卡上的这三个字段 */
+export interface StoryGateLevel {
+    readonly index: number;
+    readonly isChapterStart: boolean;
+    readonly isBoss: boolean;
+}
+
+/** 每隔多少箱补一次故事（章首与抢修关之外） */
+export const STORY_EVERY_BOXES = 7;
+
+/**
+ * 是否弹剧情：只在「章首 / 抢修关（章节末关）/ 每 7 箱」弹，
+ * 普通关不打断节奏。抢修关即章节最后一关（Boss 关），由 levelgen 的 isBoss 标记。
+ */
+export function shouldShowStory(level: StoryGateLevel, every: number = STORY_EVERY_BOXES): boolean {
+    if (level.isChapterStart || level.isBoss) {
+        return true;
+    }
+    if (every <= 0) {
+        return false;
+    }
+    return level.index % every === 0;
+}

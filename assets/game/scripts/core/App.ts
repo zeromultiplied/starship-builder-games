@@ -92,6 +92,16 @@ export function startApp(uiRoot: Node, bgLayer: Node, dragLayer: Node): void {
     const bgSpriteNode = createFullScreen('bgSpace', bgLayer);
     const bgSprite = addSprite(bgSpriteNode, null);
 
+    // BGM 的前后台只在这里订阅一次（全局生效）：所有页面切后台都停 BGM，回前台恢复。
+    // 关卡页只负责「暂停计时 + 弹暂停面板」，不再各自管音频（S-2）。
+    // App 生命周期与游戏进程相同，不需要取消订阅。
+    services().platform.onHide(() => {
+        services().audio.stopBgm();
+    });
+    services().platform.onShow(() => {
+        services().audio.playBgm();
+    });
+
     const router = new ViewRouter(uiRoot);
     let viewsReady = false;
     // 除 Loading 外的界面等资源就绪后再建：构造函数里可以直接取到贴图，不必到处补图

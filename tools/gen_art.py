@@ -1037,7 +1037,10 @@ def rounded_mask(size, radius):
 
 
 def panel_asset(path: Path, tone: str, edge: str, warm: bool = False):
-    """96x96 九宫格面板：暗底 + 内发光线 + 四角括号。"""
+    """96x96 九宫格面板：暗底 + 内发光线 + 四角括号。
+
+    圆角 24 必须与 ui/theme.ts 的 radius.panel 一致（ViewRouter 的切图 inset = 26）。
+    """
     n = 96
     img = Image.new("RGBA", (n * 4, n * 4), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -1076,8 +1079,12 @@ def panel_asset(path: Path, tone: str, edge: str, warm: bool = False):
     out.save(path, format="PNG", optimize=True)
 
 
-def button_asset(path: Path, top: str, bottom: str, edge: str, text_is_dark: bool, radius: int = 22):
-    """96x96 九宫格按钮：上亮下暗的斜面 + 描边 + 顶部高光。"""
+def button_asset(path: Path, top: str, bottom: str, edge: str, text_is_dark: bool, radius: int = 28):
+    """96x96 九宫格按钮：上亮下暗的斜面 + 描边 + 顶部高光。
+
+    圆角 28 必须与 ui/theme.ts 的 radius.button 一致（ViewRouter 的切图 inset = 28）。
+    改这里要重跑本脚本重出 btn_*.png，否则代码圆角与贴图圆角会不一致。
+    """
     n = 96
     s = 4
     arr = np.zeros((n * s, n * s, 4), dtype=np.uint8)

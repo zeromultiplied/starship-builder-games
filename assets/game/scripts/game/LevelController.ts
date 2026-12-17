@@ -39,11 +39,14 @@ import { SlotNode } from './SlotNode';
 const { ccclass } = _decorator;
 
 /** 放错一次扣减的秒数 */
-export const WRONG_PENALTY_SECONDS = 2;
-/** 每累计该数量的连击奖励一次时间 */
+export const WRONG_PENALTY_SECONDS = 2;/** 每累计该数量的连击奖励一次时间 */
 export const COMBO_BONUS_STEP = 3;
 /** 每次连击奖励增加的秒数 */
 export const COMBO_BONUS_SECONDS = 1;
+
+/** 复活入口状态：ok 可复活；used 本关次数用完；ads 广告不可用；inactive 不在失败态 */
+export type ReviveBlockReason = 'ok' | 'used' | 'ads' | 'inactive';
+
 
 export interface LevelSnapshot {
     levelId: string;
@@ -265,13 +268,21 @@ export class LevelController implements DragHost, PowerupHost {
      * 广告没接好时 ResultView 应该直接灰掉复活按钮，而不是点一次弹「广告加载失败」。
      */
     canRevive(): boolean {
-        return (
-            !this.disposed &&
-            this.phase === 'failed' &&
-            this.level !== null &&
-            this.reviveLeft > 0 &&
-            services().ads.isRewardedAvailable()
-        );
+        return this.reviveBlockReason() === 'ok';
+    }
+
+    /**
+     * 复活不可用的原因：'ok' 可用、'used' 本关次数用完、'ads' 广告不可用、'inactive' 不在失败态。
+     * 结算页据此显示不同文案——「次数已用完」和「广告暂时不可用」是两件事，不能共用一句（M-3）。
+     */
+    reviveBlockReason(): ReviveBlockReason {
+        if (this.disposed || this.phase !== 'failed' || this.level === null) {
+            return 'inactive';
+        }
+        if (this.reviveLeft <= 0) {
+            return 'used';
+        }
+        return services().ads.isRewardedAvailable() ? 'ok' : 'ads';
     }
 
     /** 复活：走广告，Completed 后恢复计时 */

@@ -28,7 +28,7 @@ const ILLUSTRATION_MAX_HEIGHT = THEME.design.height / 2;
 const TEXT_LINE_HEIGHT = THEME.fontSize.body + THEME.spacing.xs;
 const TEXT_HEIGHT = TEXT_LINE_HEIGHT * 3;
 const BUTTON_WIDTH = TEXT_WIDTH;
-const BUTTON_HEIGHT = THEME.radius.button * 2;
+const BUTTON_HEIGHT = THEME.touch.min;
 const GAP = THEME.spacing.md;
 
 interface IllustrationSize {

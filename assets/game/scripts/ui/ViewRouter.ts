@@ -88,9 +88,13 @@ export const UI_ASSET = {
     shipGlow: 'fx/ship_glow/spriteFrame',
 } as const;
 
-/** 九宫格面板 / 按钮的角尺寸，和生成脚本里的圆角保持一致 */
-export const UI_PANEL_INSET = 26;
-const BUTTON_INSET = 24;
+/**
+ * 九宫格面板 / 按钮的角尺寸，和生成脚本里的圆角保持一致：
+ * 面板圆角 24 → 切 26（含 2px 描边余量）；按钮圆角 28 → 切 28；方形按钮圆角 17 → 切 20。
+ * 改圆角必须同步改 tools/gen_art.py，否则角会被拉伸。
+ */
+export const UI_PANEL_INSET = THEME.radius.panel + 2;
+const BUTTON_INSET = THEME.radius.button;
 /** HUD 上的方形小按钮 */
 export const UI_SQUARE_INSET = 20;
 
@@ -199,7 +203,11 @@ export class ViewRouter {
         }
         this.currentView = next;
         next.show(params);
-        this.playEnter(next, resolved);
+        // show() 里可能又导航到了别的页面（例如关卡数据异常时回退选关）：
+        // 那时 currentView 已经不是 next，不能再对已隐藏的页面播转场（N-1）
+        if (this.currentView === next) {
+            this.playEnter(next, resolved);
+        }
         bus.emit('app:view', { view: id });
     }
 

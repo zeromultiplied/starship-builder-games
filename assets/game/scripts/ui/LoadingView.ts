@@ -40,7 +40,7 @@ const RETRY_Y = CENTER_Y - 96;
 const BAR_WIDTH = THEME.design.width - THEME.spacing.xl * 4;
 const BAR_HEIGHT = THEME.spacing.md;
 const RETRY_WIDTH = THEME.design.width / 2;
-const BUTTON_HEIGHT = THEME.radius.button * 2;
+const BUTTON_HEIGHT = THEME.touch.min;
 
 export class LoadingView implements View {
     readonly id: ViewId = 'loading';

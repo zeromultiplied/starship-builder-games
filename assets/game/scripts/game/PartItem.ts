@@ -8,7 +8,7 @@
  * 状态：tray 托盘态、dragging 拖拽态、placed 已放置（错误）、locked 已锁定（正确）。
  */
 
-import { Color, isValid, Node, Tween, tween, UIOpacity, Vec3 } from 'cc';
+import { isValid, Node, Tween, tween, UIOpacity, Vec3 } from 'cc';
 import { PARTS, partSpritePath } from '../config/parts';
 import { TUNING } from '../config/tuning';
 import { services } from '../core/Services';
@@ -31,9 +31,6 @@ const HINT_STROKE_WIDTH = 4;
 const SHAKE_OFFSET = 10;
 /** 错误抖动的往返段数，总时长 = TUNING.wrongShakeDuration */
 const SHAKE_STEPS = 5;
-
-/** 只描边不填充用的全透明色 */
-const TRANSPARENT = new Color(0, 0, 0, 0);
 
 export class PartItem {
     readonly partId: string;
@@ -58,9 +55,14 @@ export class PartItem {
         this.trayIndex = trayIndex;
 
         const node = createNode(`part_${partId}`);
-        // 命中区比视觉大 1.35 倍（THEME.touch.partHitScale）：贴图放在子节点上保持原尺寸，
-        // 根节点只放大 UITransform，触摸判定变宽松而画面不变。
-        setSize(node, def.size * THEME.touch.partHitScale, def.size * THEME.touch.partHitScale);
+        // 命中区只放大到「触控下限」为止：小件补齐到 72，大件（>=72）保持原尺寸外扩。
+        // 托盘里零件本来就重叠摆放，无脑 1.35 倍会让上层零件的不可见外扩边盖住下层零件的
+        // 可见区域，玩家看着 A 却抓起 B（M-12）。
+        const hit = Math.max(
+            def.size,
+            Math.min(THEME.touch.min, def.size * THEME.touch.partHitScale),
+        );
+        setSize(node, hit, hit);
         const image = createNode('image', node);
         setSize(image, def.size, def.size);
         addSprite(image, services().assets.getSpriteFrame(partSpritePath(partId)));
@@ -74,7 +76,7 @@ export class PartItem {
         this.flashNode = flash;
 
         const hint = createNode('hint', node);
-        addRoundedRect(hint, def.size, def.size, THEME.radius.slot, TRANSPARENT, {
+        addRoundedRect(hint, def.size, def.size, THEME.radius.slot, THEME.color.clear, {
             strokeColor: THEME.color.accent,
             strokeWidth: HINT_STROKE_WIDTH,
         });
