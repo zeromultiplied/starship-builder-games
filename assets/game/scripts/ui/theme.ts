@@ -28,7 +28,7 @@ export function colorFromHex(value: string, alpha: number = 255): Color {
  *   - 锈色 rust #8A5A3C 只用在小面积点缀（铆钉、胶带压边）
  *   - 主色青 primary、强调橙 accent、正确绿 correct、错误红 wrong
  *   - 字号梯度固定为 56 / 44 / 36 / 28 / 24 / 20 / 16，不再出现中间值
- *   - 触控目标最小 72×72 设计像素（约 42pt），零件命中区按 1.35 倍放宽
+ *   - 触控目标最小 72×72 设计像素（约 42pt），小于 72 的元素补齐到 72，不做倍数外扩
  * 语义名称保持不变（bg / panel / textPrimary …），避免大面积改调用点。
  */
 export const THEME = {
@@ -104,10 +104,12 @@ export const THEME = {
         xl: 48,
     },
 
-    /** 触控：最小可点尺寸与零件命中区倍数 */
+    /**
+     * 触控：最小可点尺寸。小于 72 的零件、按钮一律补齐到 72；
+     * 大于 72 的元素保持原尺寸（不做倍数外扩，避免透明边抢下层点击）。
+     */
     touch: {
         min: 72,
-        partHitScale: 1.35,
     },
     /** 动效：页面转场统一 0.25s，新页从下方 24px 上移 + 淡入（返回反向） */
     motion: {

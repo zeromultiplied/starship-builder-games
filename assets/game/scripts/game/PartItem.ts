@@ -55,13 +55,10 @@ export class PartItem {
         this.trayIndex = trayIndex;
 
         const node = createNode(`part_${partId}`);
-        // 命中区只放大到「触控下限」为止：小件补齐到 72，大件（>=72）保持原尺寸外扩。
-        // 托盘里零件本来就重叠摆放，无脑 1.35 倍会让上层零件的不可见外扩边盖住下层零件的
-        // 可见区域，玩家看着 A 却抓起 B（M-12）。
-        const hit = Math.max(
-            def.size,
-            Math.min(THEME.touch.min, def.size * THEME.touch.partHitScale),
-        );
+        // 命中区只补齐到触控下限：<72 的零件统一抬到 72（最小件 52 → 72，等价 1.385×），
+        // >=72 的零件保持原尺寸，不再外扩。托盘里零件本来就重叠摆放，外扩的不可见边
+        // 会盖住下层零件的可见区域，玩家看着 A 却抓起 B（M-12）。
+        const hit = Math.max(def.size, THEME.touch.min);
         setSize(node, hit, hit);
         const image = createNode('image', node);
         setSize(image, def.size, def.size);

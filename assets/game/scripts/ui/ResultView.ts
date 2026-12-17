@@ -5,7 +5,7 @@
  * 失败态：时间耗尽说明 + 复活（按不可用原因灰化并给出对应文案）/ 重试 / 回营地。
  * 按钮回调由 GameView 传入，面板自身不关闭（由 GameView 负责 close()，以便复活走广告时面板能等到结果）。
  *
- * 评级由 core/rules.ts 的 rateResult 用「星级 + 错放 + 剩余时间比例」算出，纯逻辑可单测。
+ * 评级由 core/rules.ts 的 rateResult 用「星级 + 错放次数」算出（星级已编码用时），纯逻辑可单测。
  * 整理度与修复前后对比依赖整理层（阶段 B）：本轮不渲染任何占位文案，
  * 发布构建里不允许出现「待接入 / 阶段 B」这类开发术语。
  */
@@ -80,8 +80,6 @@ export interface WinResultData {
     mode: 'win';
     stars: number;
     remaining: number;
-    /** 本关限时，评级要用剩余时间比例 */
-    timeLimit: number;
     /** 本局错放次数 */
     wrongCount: number;
     /** 本局最高连击 */
@@ -180,7 +178,7 @@ export class ResultView {
             addSprite(star, assets.getSpriteFrame(path));
         }
         // 评级 S / A / B：与星级同排，左侧徽章，不额外占高度
-        const rating = rateResult(data.stars, data.wrongCount, data.remaining, data.timeLimit);
+        const rating = rateResult(data.stars, data.wrongCount);
         this.addRating(starsRow, rating);
 
         // 三格成绩：错放 / 最高连击 / 手册进度
@@ -454,12 +452,18 @@ function winPanelHeight(data: WinResultData): number {
     return stackHeight(rows);
 }
 
-/** 复活不可用原因 → 结算页文案（次数用完 / 广告不可用 必须分开说） */
+/** 复活不可用原因 → 结算页文案（次数用完 / 广告不可用 / 不在失败态 必须分开说） */
 function reviveHint(reason: ReviveBlockReason): string {
     if (reason === 'ok') {
         return STRINGS.fail_revive_desc;
     }
-    return reason === 'used' ? STRINGS.fail_revive_used : STRINGS.fail_revive_ad_unavailable;
+    if (reason === 'used') {
+        return STRINGS.fail_revive_used;
+    }
+    if (reason === 'ads') {
+        return STRINGS.fail_revive_ad_unavailable;
+    }
+    return STRINGS.fail_revive_inactive;
 }
 
 /** 评级配色：S 金、A 青、B 次级文字色 */

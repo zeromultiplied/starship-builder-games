@@ -22,7 +22,6 @@ export const STRINGS: Record<string, string> = {
   loading_desc: '正在打捞星舰残骸 · 请稍候',
 
   // ---- 主界面按钮 ----
-  btn_continue: '继续游戏',
   btn_codex: '图鉴',
   btn_settings: '设置',
 
@@ -37,7 +36,6 @@ export const STRINGS: Record<string, string> = {
   home_nav_home: '营地',
 
   // ---- 关卡内按钮 ----
-  btn_pause: '暂停',
   btn_resume: '继续',
   btn_restart: '重新开始',
   btn_quit: '退出',
@@ -66,12 +64,12 @@ export const STRINGS: Record<string, string> = {
   fail_revive_used: '本箱复活次数已用完',
   /** 广告不可用与「次数用完」是两种原因，不能共用一句文案 */
   fail_revive_ad_unavailable: '广告暂时不可用，可直接重试',
+  /** 不在失败态（关卡已结束 / 已重试）时的中性提示，不能误报成广告问题 */
+  fail_revive_inactive: '这次无法复活，可重试或返回星图',
   btn_revive: '复活',
   btn_retry: '重试',
 
   // ---- 道具 ----
-  powerup_hint: '提示',
-  powerup_assist: '协助安装',
   powerup_sold_out: '已用完',
   powerup_ad_badge: 'AD',
 

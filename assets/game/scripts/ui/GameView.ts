@@ -230,7 +230,6 @@ export class GameView implements View {
             mode: 'win',
             stars: payload.stars,
             remaining: payload.remaining,
-            timeLimit: level.timeLimit,
             wrongCount: payload.wrongCount,
             maxCombo: payload.maxCombo,
             newParts: payload.newParts,
@@ -416,8 +415,11 @@ export class GameView implements View {
         this.subscribe(controller);
         this.hud.bind(controller);
 
-        // 剧情节流：只在章首 / 抢修关（章节末关）/ 每 7 箱弹，普通关直接开打
-        if (!shouldShowStory(level)) {
+        // 剧情节流：只在章首 / 抢修关（章节末关）/ 每 7 箱弹，且只在该箱首次通关时弹；
+        // 重玩、刷星不再被剧情打断
+        const save = services().save.get();
+        const alreadyCleared = (save.stars[level.id] ?? 0) > 0;
+        if (!shouldShowStory(level, alreadyCleared)) {
             this.startLevel();
             return;
         }

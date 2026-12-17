@@ -636,43 +636,53 @@ test('进度：当前箱与当前章节收敛到合法范围', () => {
 
 // ---------------------------------------------------------------- 结算评级
 
-test('评级：三星、零错放且时间充裕 = S', () => {
-    equal(rateResult(3, 0, 40, 60), 'S');
+test('评级：三星且零错放 = S', () => {
+    equal(rateResult(3, 0), 'S');
 });
 
-test('评级：三星但错放或时间偏紧降到 A', () => {
-    equal(rateResult(3, 1, 40, 60), 'A');
-    equal(rateResult(3, 0, 12, 60), 'A');
+test('评级：三星但有错放降到 A', () => {
+    equal(rateResult(3, 1), 'A');
+    equal(rateResult(3, 2), 'A');
 });
 
-test('评级：两星是 A 的天花板，错放过多或一星落 B', () => {
-    equal(rateResult(2, 1, 30, 60), 'A');
-    equal(rateResult(2, 3, 30, 60), 'B');
-    equal(rateResult(1, 0, 30, 60), 'B');
+test('评级：两星错放少是 A，错放多或一星落 B', () => {
+    equal(rateResult(2, 1), 'A');
+    equal(rateResult(2, 3), 'B');
+    equal(rateResult(1, 0), 'B');
 });
 
-test('评级：限时为 0 时不除零，按 B 处理', () => {
-    equal(rateResult(3, 0, 10, 0), 'B');
+test('评级：错放超过 2 次的两星也只能是 B', () => {
+    equal(rateResult(2, 2), 'A');
+    equal(rateResult(2, 99), 'B');
 });
 
 // ---------------------------------------------------------------- 剧情节流
 
-test('剧情节流：章首、抢修关、每 7 箱弹，普通关不弹', () => {
-    ok(shouldShowStory({ index: 0, isChapterStart: true, isBoss: false }));
-    ok(shouldShowStory({ index: 7, isChapterStart: false, isBoss: false }));
-    ok(shouldShowStory({ index: 23, isChapterStart: false, isBoss: true }));
-    ok(!shouldShowStory({ index: 5, isChapterStart: false, isBoss: false }));
-    ok(!shouldShowStory({ index: 6, isChapterStart: false, isBoss: false }));
+test('剧情节流：首次通关时章首、每 7 箱、抢修关弹，普通关不弹', () => {
+    ok(shouldShowStory({ index: 0, isChapterStart: true, isBoss: false }, false));
+    ok(shouldShowStory({ index: 7, isChapterStart: false, isBoss: false }, false));
+    ok(shouldShowStory({ index: 23, isChapterStart: false, isBoss: true }, false));
+    ok(!shouldShowStory({ index: 5, isChapterStart: false, isBoss: false }, false));
+    ok(!shouldShowStory({ index: 6, isChapterStart: false, isBoss: false }, false));
+});
+
+test('剧情节流：已通关的箱子（重玩 / 刷星）一律不弹', () => {
+    for (const level of LEVELS) {
+        if (!shouldShowStory(level, false)) {
+            continue;
+        }
+        ok(!shouldShowStory(level, true), `第 ${level.index} 箱重玩时不该弹剧情`);
+    }
 });
 
 test('剧情节流：真实 240 关里章首与抢修关必弹，整体比例低于 30%', () => {
     let shown = 0;
     for (const level of LEVELS) {
-        if (shouldShowStory(level)) {
+        if (shouldShowStory(level, false)) {
             shown += 1;
         }
         if (level.isChapterStart || level.isBoss) {
-            ok(shouldShowStory(level));
+            ok(shouldShowStory(level, false));
         }
     }
     ok(shown < LEVELS.length * 0.3);

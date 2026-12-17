@@ -79,30 +79,23 @@ export function judgePlacement(
 /** 结算评级：S 最好、B 为通关底线（没有 C 档，失败不进结算评级） */
 export type LevelRating = 'S' | 'A' | 'B';
 
-/** S 档要求剩余时间比例下限：只靠星级不够，还要留出余量 */
-const RATING_S_TIME_RATIO = 0.25;
-/** A 档要求剩余时间比例下限 */
-const RATING_A_TIME_RATIO = 0.15;
 /** A 档允许的错放次数上限 */
 const RATING_A_MAX_WRONG = 2;
 
 /**
- * 结算评级：用「星级 + 错放次数 + 剩余时间比例」三项真实数据算，
- * 不引入新的隐藏得分，也不依赖阶段 B 的整理度。
- *   星级本身由剩余时间判定（starsFor），所以三项一起用不会重复计分：
- *   星级看绝对阈值，时间比例看相对本关的余量。
+ * 结算评级：只用「星级 + 本局错放次数」两项真实数据算。
+ * 星级本身已经编码了用时（starsFor 按剩余秒数判定 star3 / star2），
+ * 再乘一个时间比例阈值是重复计分、而且不可达（三星时 ratio 必然已经达标），
+ * 所以这里不再引入剩余时间参数。
+ *   S：三星且零错放
+ *   A：两星及以上且错放 ≤ 2
+ *   B：其余通关
  */
-export function rateResult(
-    stars: number,
-    wrongCount: number,
-    remaining: number,
-    timeLimit: number,
-): LevelRating {
-    const ratio = timeLimit > 0 ? Math.min(1, Math.max(0, remaining / timeLimit)) : 0;
-    if (stars >= 3 && wrongCount === 0 && ratio >= RATING_S_TIME_RATIO) {
+export function rateResult(stars: number, wrongCount: number): LevelRating {
+    if (stars >= 3 && wrongCount === 0) {
         return 'S';
     }
-    if (stars >= 2 && wrongCount <= RATING_A_MAX_WRONG && ratio >= RATING_A_TIME_RATIO) {
+    if (stars >= 2 && wrongCount <= RATING_A_MAX_WRONG) {
         return 'A';
     }
     return 'B';
@@ -119,10 +112,19 @@ export interface StoryGateLevel {
 export const STORY_EVERY_BOXES = 7;
 
 /**
- * 是否弹剧情：只在「章首 / 抢修关（章节末关）/ 每 7 箱」弹，
- * 普通关不打断节奏。抢修关即章节最后一关（Boss 关），由 levelgen 的 isBoss 标记。
+ * 是否弹剧情：只在「章首 / 抢修关（章节末关）/ 每 7 箱」弹，普通关不打断节奏。
+ * 抢修关即章节最后一关（Boss 关），由 levelgen 的 isBoss 标记。
+ * alreadyCleared 为真（该箱已有星，即已经通关过）时一律不弹：
+ * 重复挑战 / 刷星不再被剧情打断。
  */
-export function shouldShowStory(level: StoryGateLevel, every: number = STORY_EVERY_BOXES): boolean {
+export function shouldShowStory(
+    level: StoryGateLevel,
+    alreadyCleared: boolean,
+    every: number = STORY_EVERY_BOXES,
+): boolean {
+    if (alreadyCleared) {
+        return false;
+    }
     if (level.isChapterStart || level.isBoss) {
         return true;
     }

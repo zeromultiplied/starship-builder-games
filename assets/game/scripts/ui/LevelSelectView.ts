@@ -94,7 +94,8 @@ const SITES: ReadonlyArray<{ x: number; y: number }> = [
 
 /** 章节面板 */
 const PANEL_WIDTH = THEME.design.width - THEME.spacing.lg * 2;
-const PANEL_HEIGHT = 660;
+/** 660 → 720：箱位步长提到 80 后需要更高的纵向空间，屏幕 960 仍有余量 */
+const PANEL_HEIGHT = 720;
 const PANEL_PADDING = 28;
 const PANEL_TEXT_WIDTH = PANEL_WIDTH - PANEL_PADDING * 2;
 const PANEL_TITLE_Y = PANEL_HEIGHT / 2 - PANEL_PADDING - 20;
@@ -106,12 +107,14 @@ const OBJECTIVE_ROW_HEIGHT = 36;
 const OBJECTIVE_ROW_STEP = 36;
 const OBJECTIVE_BAR_HEIGHT = 4;
 const OBJECTIVE_BAR_INSET = 12;
-/** 24 个编号箱位：6×4，最上一行的中心 y，向下递减 */
+/** 24 个编号箱位：6×4，最上一行的中心 y，向下递减。
+ *  步长 80 = 命中区 72 + 8 间隙：相邻箱位的命中区不重叠（C1/C2 要求间隙 ≥8）。 */
 const GRID_COLS = 6;
 const GRID_ROWS = 4;
-const GRID_COL_STEP = 76;
-const GRID_ROW_STEP = 76;
-const GRID_FIRST_ROW_Y = 30;
+const GRID_COL_STEP = 80;
+const GRID_ROW_STEP = 80;
+/** 52：首行命中区顶 = 88，距最后一条目标的底（114）还有 26 */
+const GRID_FIRST_ROW_Y = 52;
 const BOX_SIZE = 44;
 const BOX_HIT = THEME.touch.min;
 const BOX_RADIUS = THEME.radius.chip;
