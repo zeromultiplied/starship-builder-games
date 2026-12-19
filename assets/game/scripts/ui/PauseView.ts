@@ -14,7 +14,7 @@ import { createPopupFrame, TextButton, VerticalStack } from './ViewRouter';
 const PANEL_WIDTH = THEME.design.width - THEME.spacing.lg * 2;
 const PADDING = THEME.spacing.lg;
 const BUTTON_WIDTH = PANEL_WIDTH - PADDING * 2;
-const BUTTON_HEIGHT = THEME.radius.button * 2;
+const BUTTON_HEIGHT = THEME.touch.min;
 const TITLE_HEIGHT = THEME.fontSize.title + THEME.spacing.sm;
 const GAP = THEME.spacing.md;
 const BUTTON_COUNT = 4;

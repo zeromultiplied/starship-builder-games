@@ -33,17 +33,20 @@ import { bringToFront, createNode } from '../ui/UIKit';
 import type { AdResult } from './AdService';
 import { DragController, DragHost } from './DragController';
 import { PartItem } from './PartItem';
-import { AD_PLACEMENT, PowerupHost, PowerupService } from './PowerupService';
+import { AD_PLACEMENT, PowerupEntryState, PowerupHost, PowerupService } from './PowerupService';
 import { SlotNode } from './SlotNode';
 
 const { ccclass } = _decorator;
 
 /** 放错一次扣减的秒数 */
-export const WRONG_PENALTY_SECONDS = 2;
-/** 每累计该数量的连击奖励一次时间 */
+export const WRONG_PENALTY_SECONDS = 2;/** 每累计该数量的连击奖励一次时间 */
 export const COMBO_BONUS_STEP = 3;
 /** 每次连击奖励增加的秒数 */
 export const COMBO_BONUS_SECONDS = 1;
+
+/** 复活入口状态：ok 可复活；used 本关次数用完；ads 广告不可用；inactive 不在失败态 */
+export type ReviveBlockReason = 'ok' | 'used' | 'ads' | 'inactive';
+
 
 export interface LevelSnapshot {
     levelId: string;
@@ -55,6 +58,8 @@ export interface LevelSnapshot {
     combo: number;
     /** 本局最高连击，结算页展示 */
     maxCombo: number;
+    /** 本局错放次数，结算页展示 */
+    wrongCount: number;
     powerups: Record<PowerupId, number>;
     reviveLeft: number;
     /** 已装好的零件数 / 本关总数 */
@@ -73,6 +78,8 @@ export interface LevelEvents {
         stars: number;
         remaining: number;
         maxCombo: number;
+        /** 本局错放次数，结算页展示 */
+        wrongCount: number;
         newParts: string[];
     };
     'failed': { levelId: string; canRevive: boolean };
@@ -147,6 +154,8 @@ export class LevelController implements DragHost, PowerupHost {
     private combo = 0;
     /** 本局最高连击 */
     private maxCombo = 0;
+    /** 本局错放次数 */
+    private wrongCount = 0;
     /** 本次会话中新解锁的零件 id */
     private newParts: string[] = [];
 
@@ -225,6 +234,14 @@ export class LevelController implements DragHost, PowerupHost {
         this.emitSnapshot();
     }
 
+    /**
+     * 当前是否处于正在计时的运行态。
+     * 切后台时用它判断「该不该弹暂停面板」：故事弹窗、加载中、结算后都不弹。
+     */
+    isRunning(): boolean {
+        return this.phase === 'running';
+    }
+
     resume(): void {
         if (this.phase !== 'paused') {
             return;
@@ -238,12 +255,39 @@ export class LevelController implements DragHost, PowerupHost {
         this.powerups.use(id);
     }
 
-    /** 复活：走广告，Completed 后恢复计时 */
-    revive(): void {
+    /**
+     * 道具入口状态：界面据此决定按钮是可直接用（ready）、需要看广告（ad）、
+     * 还是灰掉显示「已用完」（sold_out），以及当前没有目标（no_target）。
+     */
+    powerupState(id: PowerupId): PowerupEntryState {
+        return this.powerups.getEntryState(id);
+    }
+
+    /**
+     * 复活入口是否可用：本关还有复活次数、正处于失败态，且激励广告可用。
+     * 广告没接好时 ResultView 应该直接灰掉复活按钮，而不是点一次弹「广告加载失败」。
+     */
+    canRevive(): boolean {
+        return this.reviveBlockReason() === 'ok';
+    }
+
+    /**
+     * 复活不可用的原因：'ok' 可用、'used' 本关次数用完、'ads' 广告不可用、'inactive' 不在失败态。
+     * 结算页据此显示不同文案——「次数已用完」和「广告暂时不可用」是两件事，不能共用一句（M-3）。
+     */
+    reviveBlockReason(): ReviveBlockReason {
         if (this.disposed || this.phase !== 'failed' || this.level === null) {
-            return;
+            return 'inactive';
         }
         if (this.reviveLeft <= 0) {
+            return 'used';
+        }
+        return services().ads.isRewardedAvailable() ? 'ok' : 'ads';
+    }
+
+    /** 复活：走广告，Completed 后恢复计时 */
+    revive(): void {
+        if (!this.canRevive()) {
             return;
         }
         const token = this.sessionTokenValue;
@@ -289,6 +333,7 @@ export class LevelController implements DragHost, PowerupHost {
             urgent: this.urgent,
             combo: this.combo,
             maxCombo: this.maxCombo,
+            wrongCount: this.wrongCount,
             powerups: { ...services().save.get().powerups },
             reviveLeft: this.reviveLeft,
             placedCount: this.lockedCount(),
@@ -404,6 +449,7 @@ export class LevelController implements DragHost, PowerupHost {
         if (services().save.get().settings.vibrate) {
             services().platform.vibrateShort();
         }
+        this.wrongCount += 1;
         this.resetCombo();
         this.penalizeWrong();
         this.refreshSlot(fromSlotId);
@@ -552,6 +598,7 @@ export class LevelController implements DragHost, PowerupHost {
         this.reviveLeft = level.reviveLimit;
         this.combo = 0;
         this.maxCombo = 0;
+        this.wrongCount = 0;
         this.newParts = [];
 
         this.slots = level.slots.map(
@@ -726,6 +773,7 @@ export class LevelController implements DragHost, PowerupHost {
             stars,
             remaining,
             maxCombo: this.maxCombo,
+            wrongCount: this.wrongCount,
             newParts,
         });
         for (const partId of newParts) {

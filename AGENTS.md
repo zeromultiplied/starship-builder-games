@@ -12,7 +12,7 @@
 
 ```
 assets/game/scenes/game.scene      唯一场景，只挂 GameRoot 一个组件
-assets/game/scripts/core/          启动、资源、存档、事件总线（依赖 cc）；rules.ts / levelgen.ts 例外，是纯逻辑
+assets/game/scripts/core/          启动、资源、存档、事件总线（依赖 cc）；rules.ts / levelgen.ts / progress.ts 例外，是纯逻辑
 assets/game/scripts/config/        纯数据：零件、系统零件池、章节、文案（禁止 import 'cc'）
 assets/game/scripts/game/          玩法：关卡控制器、拖拽、槽位、零件、道具、广告
 assets/game/scripts/ui/            界面：全部代码动态创建，没有 prefab
@@ -37,7 +37,7 @@ tools/                             素材流水线、测试、出包脚本
 # 类型检查（只要 assets/game 下没有输出就是通过）
 npx -y -p typescript@5.6.3 tsc --noEmit -p tsconfig.json 2>&1 | Select-String "assets/game"
 
-# 纯逻辑单测（rules + levelgen + 槽位分行，共 38 项）
+# 纯逻辑单测（rules + levelgen + progress + 槽位分行，共 64 项）
 powershell -File tools/test-rules.ps1
 
 # 出微信包并打印主包/分包体积（需关闭编辑器）

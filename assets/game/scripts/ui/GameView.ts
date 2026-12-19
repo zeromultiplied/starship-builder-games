@@ -2,7 +2,7 @@
  * 关卡主界面（scripts/ui/GameView.ts）
  *
  * 装配板（THEME.board）+ 托盘（THEME.tray）+ GameHud + LevelController。
- * 进入流程：show(params) → 弹 StoryView → 关闭后 controller.start(levelId)。
+ * 进入流程：show(params) → 按剧情节流决定是否弹 StoryView（章首 / 抢修关 / 每 7 箱）→ controller.start(levelId)。
  * 订阅 LevelController 的 snapshot / hint / won / failed / revived / ad-result，
  * 退出与切换关卡时成对解绑并 controller.dispose()。
  *
@@ -24,9 +24,11 @@ import {
     warn,
 } from 'cc';
 import { ViewId } from '../core/EventBus';
+import type { Unsubscribe } from '../core/PlatformAdapter';
 import { STORY_CROP, levelArt } from '../config/art';
 import { LevelDef, CHAPTERS } from '../config/levels';
 import { LEVELS } from '../core/levelgen';
+import { shouldShowStory } from '../core/rules';
 import { STRINGS } from '../config/strings';
 import { services } from '../core/Services';
 import { spawnFx } from '../fx/Flipbook';
@@ -70,7 +72,7 @@ const NOTICE_PADDING = THEME.spacing.lg;
 const NOTICE_TEXT_WIDTH = NOTICE_WIDTH - NOTICE_PADDING * 2;
 const TITLE_HEIGHT = THEME.fontSize.title + THEME.spacing.sm;
 const LINE_HEIGHT = THEME.fontSize.body + THEME.spacing.xs;
-const BUTTON_HEIGHT = THEME.radius.button * 2;
+const BUTTON_HEIGHT = THEME.touch.min;
 const GAP = THEME.spacing.sm;
 const NOTICE_HEIGHT =
     NOTICE_PADDING * 2 + TITLE_HEIGHT + LINE_HEIGHT + BUTTON_HEIGHT + GAP * 2;
@@ -88,6 +90,10 @@ function readLevelId(params: unknown): string {
         }
     }
     return '';
+}
+
+function noop(): void {
+    // 取消订阅的空实现：没有订阅时直接调它
 }
 
 export class GameView implements View {
@@ -118,6 +124,8 @@ export class GameView implements View {
     private ownedBackground: string | null = null;
     /** 关卡会话号：切换关卡 / 离开时递增，用来丢弃过期的异步结果 */
     private session = 0;
+    /** 平台前后台订阅：每次 show() 订阅一次，hide()/dispose() 成对取消 */
+    private offHide: Unsubscribe = noop;
 
     private readonly handleSnapshot = (payload: LevelEvents['snapshot']): void => {
         this.hud.apply(payload);
@@ -222,6 +230,7 @@ export class GameView implements View {
             mode: 'win',
             stars: payload.stars,
             remaining: payload.remaining,
+            wrongCount: payload.wrongCount,
             maxCombo: payload.maxCombo,
             newParts: payload.newParts,
             hasNext: nextId !== undefined,
@@ -248,10 +257,17 @@ export class GameView implements View {
 
     private readonly handleFailed = (payload: LevelEvents['failed']): void => {
         this.closeResult();
+        // 复活是否可点由控制器统一判断（失败态 + 还有次数 + 激励广告可用），
+        // 并把不可用的原因一起交给结算页，避免「次数用完」和「广告不可用」共用一句文案（M-3）
+        const reason = this.controller === null
+            ? payload.canRevive
+                ? 'ok'
+                : 'ads'
+            : this.controller.reviveBlockReason();
         // 复活要等广告结果：面板先留着，等 revived 事件到了再关
         this.result = new ResultView(this.node, {
             mode: 'fail',
-            canRevive: payload.canRevive,
+            reviveReason: reason,
             onRevive: () => {
                 this.controller?.revive();
             },
@@ -268,6 +284,20 @@ export class GameView implements View {
 
     private readonly handleRevived = (_payload: LevelEvents['revived']): void => {
         this.closeResult();
+    };
+
+    /**
+     * 切到后台：暂停计时并弹暂停面板（pause() 内部会 drag.cancel()）。
+     * BGM 的前后台收敛在 core/App（一次订阅、全局生效），这里只管计时（S-2）。
+     * 只在「正在计时」时弹面板：故事弹窗、加载中、结算后都不打扰玩家。
+     */
+    private readonly handlePlatformHide = (): void => {
+        const controller = this.controller;
+        if (controller === null || !controller.isRunning()) {
+            return;
+        }
+        controller.pause();
+        this.openPause();
     };
 
     /** 广告取消 / 失败：短提示；Completed 不提示 */
@@ -330,17 +360,31 @@ export class GameView implements View {
 
     show(params?: unknown): void {
         this.node.active = true;
+        this.subscribeLifecycle();
         this.beginLevel(readLevelId(params));
     }
 
     hide(): void {
+        this.unsubscribeLifecycle();
         this.teardown();
         this.node.active = false;
     }
 
     dispose(): void {
+        this.unsubscribeLifecycle();
         this.teardown();
         this.node.destroy();
+    }
+
+    /** 订阅平台前后台事件；重复调用会先取消上一次，避免回调叠加 */
+    private subscribeLifecycle(): void {
+        this.unsubscribeLifecycle();
+        this.offHide = services().platform.onHide(this.handlePlatformHide);
+    }
+
+    private unsubscribeLifecycle(): void {
+        this.offHide();
+        this.offHide = noop;
     }
 
     /** 开始一关：清理上一关 → 加载本关背景 → 建控制器 → 弹故事 → 关闭故事后才 start */
@@ -370,6 +414,15 @@ export class GameView implements View {
         this.controller = controller;
         this.subscribe(controller);
         this.hud.bind(controller);
+
+        // 剧情节流：只在章首 / 抢修关（章节末关）/ 每 7 箱弹，且只在该箱首次通关时弹；
+        // 重玩、刷星不再被剧情打断
+        const save = services().save.get();
+        const alreadyCleared = (save.stars[level.id] ?? 0) > 0;
+        if (!shouldShowStory(level, alreadyCleared)) {
+            this.startLevel();
+            return;
+        }
 
         const art = this.chapterArt(level);
         const illustration = services().assets.cropFrame(art.bg, STORY_CROP);

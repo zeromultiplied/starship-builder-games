@@ -1,14 +1,21 @@
 /**
  * 关卡 HUD（scripts/ui/GameHud.ts）
  *
- * 顶部计时（紧迫时变警示色）+ 三个道具按钮（显示剩余额度）+ 暂停按钮，
+ * 顶部计时（紧迫时变警示色）+ 三个道具按钮 + 暂停按钮，
  * 计时下方显示「修复进度 x/y」，装配板上沿与 HUD 之间的空档放连击计数。
- * 道具点击直接调 LevelController.usePowerup；暂停回调由 GameView 传入。
- * HUD 只占 THEME.hud 区域与连击那一行，不会遮挡装配板与托盘。
+ *
+ * 道具按钮的外观完全由 LevelController.powerupState(id) 决定，HUD 不自己组合判断：
+ *   ready      正常亮起，角标显示额度
+ *   ad         正常亮起，角标显示 AD（额度为 0，点击看广告补充）
+ *   sold_out   置灰，角标隐藏，按钮上显示「已用完」（广告不可用时不再请求）
+ *   no_target  置灰，仍显示额度（关卡未开始 / 已暂停 / 没有目标）
+ * 暂停回调由 GameView 传入。HUD 只占 THEME.hud 区域与连击那一行，不会遮挡装配板与托盘。
  * 界面上不出现「该把哪个零件放到哪」的引导，全部靠槽位框的大小推理。
  */
 
 import {
+    Color,
+    Graphics,
     HorizontalTextAlignment,
     Label,
     Node,
@@ -22,14 +29,15 @@ import { services } from '../core/Services';
 import { STRINGS } from '../config/strings';
 import { PowerupId, TUNING } from '../config/tuning';
 import type { LevelController, LevelSnapshot } from '../game/LevelController';
+import type { PowerupEntryState } from '../game/PowerupService';
 import { THEME } from './theme';
 import {
     addButton,
     addLabel,
     addNineSliceSprite,
-    addRoundedRect,
     addSprite,
     createNode,
+    setOpacity,
     setPos,
     setSize,
 } from './UIKit';
@@ -44,9 +52,13 @@ const POWERUP_ICON: Record<PowerupId, string> = {
 };
 
 const ROW_Y = THEME.hud.y;
-const BUTTON_SIZE = THEME.hud.height - THEME.spacing.md * 2;
-const ICON_SIZE = BUTTON_SIZE - THEME.spacing.xs * 2;
-const BADGE_SIZE = THEME.spacing.md;
+/** 按钮最小 72×72 设计像素（触控下限），HUD 行高 96 放得下 */
+const BUTTON_SIZE = THEME.hud.height - THEME.spacing.sm * 2;
+const ICON_SIZE = BUTTON_SIZE - THEME.spacing.md;
+/** sold_out 时图标缩小上移，给「已用完」让位 */
+const SOLD_OUT_ICON_SCALE = 0.64;
+const SOLD_OUT_ICON_Y = 12;
+const BADGE_SIZE = 26;
 const BUTTON_STEP = BUTTON_SIZE + THEME.spacing.md;
 const RIGHT_EDGE = THEME.design.width - THEME.spacing.md;
 const POWERUP_FIRST_X =
@@ -61,6 +73,8 @@ const PROGRESS_HEIGHT = THEME.fontSize.tiny;
 const PROGRESS_Y = ROW_Y - TIMER_HEIGHT / 2 - THEME.spacing.xs - PROGRESS_HEIGHT / 2;
 const PULSE_SCALE = 1.25;
 const PULSE_DURATION = TUNING.snapDuration;
+/** 不可用状态的置灰透明度 */
+const DISABLED_POWERUP_OPACITY = 130;
 
 /** 连击文案前缀，数字由 HUD 拼接 */
 const COMBO_LABEL_PREFIX = '连击 ×';
@@ -81,8 +95,31 @@ export interface HudHandlers {
 
 interface PowerupButton {
     readonly node: Node;
+    /** 图标容器：sold_out 时要缩放上移 */
+    readonly icon: Node;
     readonly sprite: Sprite;
+    readonly badge: Node;
+    readonly badgeMark: Graphics;
     readonly count: Label;
+    readonly stateText: Label;
+}
+
+function badgeColor(state: PowerupEntryState): Color {
+    if (state === 'ready') {
+        return THEME.color.accent;
+    }
+    if (state === 'ad') {
+        return THEME.color.primary;
+    }
+    return THEME.color.line;
+}
+
+/** 角标圆底：Graphics 是立即绘制的，改颜色必须重画 */
+function paintBadge(graphics: Graphics, size: number, color: Color): void {
+    graphics.clear();
+    graphics.fillColor = color;
+    graphics.circle(0, 0, size / 2);
+    graphics.fill();
 }
 
 export class GameHud {
@@ -98,6 +135,8 @@ export class GameHud {
     private controller: LevelController | null = null;
     /** 上一次显示的连击数：用来判断连击是否上涨，从而决定要不要弹一下 */
     private lastCombo = 0;
+    /** 上一次的道具入口状态：只有状态变化时才重画角标与图标（S-3） */
+    private readonly lastPowerupStates: Partial<Record<PowerupId, PowerupEntryState>> = {};
 
     constructor(parent: Node, handlers: HudHandlers) {
         this.handlers = handlers;
@@ -112,7 +151,7 @@ export class GameHud {
 
         const clock = createNode('clock', root);
         setSize(clock, 22, 22);
-        place(clock, TIMER_X - 66, ROW_Y + 2);
+        place(clock, TIMER_X - 78, ROW_Y + 2);
         addSprite(clock, services().assets.getSpriteFrame(UI_ASSET.iconClock));
 
         const timerNode = createNode('timer', root);
@@ -177,7 +216,12 @@ export class GameHud {
     bind(controller: LevelController | null): void {
         this.controller = controller;
         this.resetCombo();
+        // 换关卡后强制重画一次道具状态：额度与是否可看广告都可能变了
+        for (const id of POWERUP_ORDER) {
+            delete this.lastPowerupStates[id];
+        }
         this.refreshIcons();
+        this.refreshPowerups(null);
     }
 
     /** 按 LevelController 推送的快照刷新计时、紧迫色、连击、道具额度与复活次数 */
@@ -185,16 +229,13 @@ export class GameHud {
         this.timer.string = formatClock(snapshot.remaining);
         this.timer.color = snapshot.urgent ? THEME.color.wrong : THEME.color.textPrimary;
         this.applyCombo(snapshot.combo);
-
-        for (const id of POWERUP_ORDER) {
-            this.powerups[id].count.string = String(Math.max(0, Math.floor(snapshot.powerups[id])));
-        }
         this.progress.string = `${STRINGS.level_progress} ${snapshot.placedCount}/${snapshot.partTotal}`;
+        this.refreshPowerups(snapshot);
     }
 
     /** 提示道具的 HUD 反馈：提示图标脉冲一下（槽位与零件高亮由玩法层负责） */
     flashHint(): void {
-        const icon = this.powerups.hint.sprite.node;
+        const icon = this.powerups.hint.icon;
         Tween.stopAllByTarget(icon);
         tween(icon)
             .to(PULSE_DURATION, { scale: new Vec3(PULSE_SCALE, PULSE_SCALE, 1) })
@@ -239,6 +280,49 @@ export class GameHud {
         this.node.destroy();
     }
 
+    /**
+     * 三个道具按钮的外观与角标。
+     * 状态是瞬时的：每次快照都重算；只有状态真正变化时才重画 Graphics 角标。
+     * snapshot 为 null 表示还没绑关卡。
+     */
+    private refreshPowerups(snapshot: LevelSnapshot | null): void {
+        for (const id of POWERUP_ORDER) {
+            const button = this.powerups[id];
+            const controller = this.controller;
+            const state: PowerupEntryState =
+                controller === null ? 'no_target' : controller.powerupState(id);
+            const quota = snapshot === null ? 0 : Math.max(0, Math.floor(snapshot.powerups[id]));
+
+            // 角标文案每次都写（额度会变），角标圆底只在状态变化时重画
+            button.count.string = state === 'ad' ? STRINGS.powerup_ad_badge : String(quota);
+            button.count.color = state === 'ad' ? THEME.color.panelDeep : THEME.color.bg;
+
+            const changed = this.lastPowerupStates[id] !== state;
+            if (!changed) {
+                continue;
+            }
+            this.lastPowerupStates[id] = state;
+
+            const dimmed = state === 'sold_out' || state === 'no_target';
+            paintBadge(button.badgeMark, BADGE_SIZE, badgeColor(state));
+            button.badge.active = state !== 'sold_out';
+
+            // 按钮与图标的可用性
+            setOpacity(button.node, dimmed ? DISABLED_POWERUP_OPACITY : 255);
+            button.sprite.color = dimmed ? THEME.color.textDim : THEME.color.textPrimary;
+
+            // sold_out：图标缩小上移，底部显示「已用完」
+            const soldOut = state === 'sold_out';
+            button.stateText.node.active = soldOut;
+            button.icon.setScale(
+                soldOut ? SOLD_OUT_ICON_SCALE : 1,
+                soldOut ? SOLD_OUT_ICON_SCALE : 1,
+                1,
+            );
+            button.icon.setPosition(0, soldOut ? SOLD_OUT_ICON_Y : 0, 0);
+        }
+    }
+
     private createPowerupButton(id: PowerupId): PowerupButton {
         const index = POWERUP_ORDER.indexOf(id);
         const node = createNode(`powerup_${id}`, this.node);
@@ -254,11 +338,29 @@ export class GameHud {
         setSize(icon, ICON_SIZE, ICON_SIZE);
         const sprite = addSprite(icon, null);
 
+        // sold_out 文案：贴在按钮下沿，替代角标
+        const stateNode = createNode('state', node);
+        const stateText = addLabel(stateNode, STRINGS.powerup_sold_out, {
+            fontSize: THEME.fontSize.tiny,
+            color: THEME.color.textSecondary,
+            hAlign: HorizontalTextAlignment.CENTER,
+            vAlign: VerticalTextAlignment.CENTER,
+            width: BUTTON_SIZE - THEME.spacing.xs,
+            height: THEME.fontSize.tiny + THEME.spacing.xs,
+        });
+        setPos(stateNode, 0, -BUTTON_SIZE / 2 + THEME.spacing.md);
+        stateNode.active = false;
+
         const badge = createNode('badge', node);
         setSize(badge, BADGE_SIZE, BADGE_SIZE);
         setPos(badge, BUTTON_SIZE / 2 - BADGE_SIZE / 2, -BUTTON_SIZE / 2 + BADGE_SIZE / 2);
-        addRoundedRect(badge, BADGE_SIZE, BADGE_SIZE, BADGE_SIZE / 2, THEME.color.accent);
-        const count = addLabel(badge, '0', {
+        // 一个节点只能挂一个渲染组件：圆底与数字必须分在不同节点，数字在后 → 压在上面
+        const badgeMarkNode = createNode('mark', badge);
+        setSize(badgeMarkNode, BADGE_SIZE, BADGE_SIZE);
+        const badgeMark = badgeMarkNode.addComponent(Graphics);
+        paintBadge(badgeMark, BADGE_SIZE, THEME.color.accent);
+        const countNode = createNode('count', badge);
+        const count = addLabel(countNode, '0', {
             fontSize: THEME.fontSize.tiny,
             color: THEME.color.bg,
             bold: true,
@@ -272,7 +374,7 @@ export class GameHud {
             this.onPowerupClick(id);
         }, { scaleOnPress: true });
 
-        return { node, sprite, count };
+        return { node, icon, sprite, badge, badgeMark, count, stateText };
     }
 
     private onPowerupClick(id: PowerupId): void {
@@ -280,6 +382,7 @@ export class GameHud {
         if (controller === null) {
             return;
         }
+        // sold_out / no_target 时 use() 内部直接返回：不发广告、不消耗、不弹提示
         controller.usePowerup(id);
     }
 

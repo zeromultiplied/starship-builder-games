@@ -26,7 +26,7 @@ import { PARTS, PART_IDS, PartDef, partMaskPath, partSpritePath } from '../confi
 import { SYSTEMS, SYSTEM_ORDER, SystemDef } from '../config/ship';
 import { STRINGS } from '../config/strings';
 import { services } from '../core/Services';
-import { THEME } from './theme';
+import { colorFromHex, THEME, withAlpha } from './theme';
 import {
     addLabel,
     addRoundedRect,
@@ -72,8 +72,10 @@ const SPRITE_Y = CELL_HEIGHT / 2 - CELL_PAD_TOP - PART_BOX / 2;
 const NAME_Y = SPRITE_Y - PART_BOX / 2 - THEME.spacing.sm - THEME.fontSize.body / 2;
 const DESC_TOP = NAME_Y - THEME.fontSize.body / 2 - THEME.spacing.xs;
 const CELL_TEXT_WIDTH = CELL_WIDTH - THEME.spacing.xs * 2;
-const BUTTON_WIDTH = CELL_WIDTH + CELL_GAP;
-const BUTTON_HEIGHT = 60;
+const BUTTON_WIDTH = CELL_WIDTH + CELL_GAP - THEME.spacing.xs;
+/** 翻页 / 返回按钮统一 72 的最小触控高度（60 在真机上偏小） */
+const BUTTON_HEIGHT = THEME.touch.min;
+/** 按钮底边距 */
 const BUTTON_Y = 84;
 const PREV_GLYPH = STRINGS.codex_prev_page;
 const NEXT_GLYPH = STRINGS.codex_next_page;
@@ -117,9 +119,7 @@ function readBack(params: unknown): ViewId {
 
 /** 每个系统的主题色来自 config/art.ts，图鉴标题跟着关卡走 */
 function accentColor(systemId: string): Color {
-    const color = new Color();
-    color.fromHEX(levelArt(systemId).accent);
-    return color;
+    return colorFromHex(levelArt(systemId).accent);
 }
 
 export class CodexView implements View {
@@ -339,7 +339,7 @@ export class CodexView implements View {
         setSize(glow, PART_BOX, PART_BOX);
         setPos(glow, 0, SPRITE_Y);
         const glowGraphics = glow.addComponent(Graphics);
-        glowGraphics.fillColor = new Color(63, 214, 224, 26);
+        glowGraphics.fillColor = withAlpha(THEME.color.primary, 26);
         glowGraphics.circle(0, 0, PART_BOX * 0.46);
         glowGraphics.fill();
         glow.active = false;
@@ -472,7 +472,7 @@ export class CodexView implements View {
                 cell.sprite.spriteFrame = frame;
                 cell.sprite.color = unlocked
                     ? Color.WHITE
-                    : new Color(143, 163, 200, 120);
+                    : withAlpha(THEME.color.textSecondary, 120);
                 cell.glow.active = unlocked && frame !== null;
                 cell.placeholder.active = frame === null;
                 cell.name.string = unlocked ? cell.part.name : STRINGS.codex_locked;

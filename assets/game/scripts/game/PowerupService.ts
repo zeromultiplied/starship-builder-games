@@ -3,9 +3,11 @@
  *
  * 额度读写 services().save 的 powerups，每次变化都落盘。
  *   额度 > 0：直接消耗 1 次并执行
- *   额度 = 0：走 services().ads.requestRewarded(placement)，
+ *   额度 = 0 且激励广告可用：走 services().ads.requestRewarded(placement)，
  *             只有 Completed 才 +1 并立即生效（先 +1 再消耗 1，净效果为「用掉一次」）；
  *             Cancelled / Failed 不发放任何奖励
+ *   额度 = 0 且激励广告不可用：入口状态是 sold_out，use() 直接返回，
+ *             不再发一次注定 Failed 的广告请求（也就不会弹「广告加载失败」）
  *   三个道具走同一条规则
  *
  * 道具的具体效果由 PowerupHost（LevelController）实现，这里只管额度与广告流程。
@@ -23,6 +25,15 @@ export const AD_PLACEMENT: Record<PowerupId | 'revive', string> = {
     assist: 'powerup_assist',
     revive: 'revive',
 };
+
+/**
+ * 道具入口状态：界面直接照着画，不要在界面层重写判断。
+ *   ready      额度 > 0，点击即用
+ *   ad         额度 = 0 但广告可用，点击看广告补充
+ *   sold_out   额度 = 0 且广告不可用（未接入 / 被上架拦截），入口灰掉显示「已用完」
+ *   no_target  当前没有可执行目标（关卡未开始 / 已暂停 / 没有可提示的零件），额度保留
+ */
+export type PowerupEntryState = 'ready' | 'ad' | 'sold_out' | 'no_target';
 
 /** 道具效果宿主，由 LevelController 实现 */
 export interface PowerupHost {
@@ -50,16 +61,32 @@ export class PowerupService {
         return services().save.get().powerups[id];
     }
 
+    /**
+     * 道具入口状态：额度 + 广告可用性 + 当前是否有目标，一次算清。
+     * 界面只读这个结果，不再自己判断「现在点有没有反应」。
+     */
+    getEntryState(id: PowerupId): PowerupEntryState {
+        if (this.disposed || !this.host.canExecute(id)) {
+            return 'no_target';
+        }
+        if (this.getCount(id) > 0) {
+            return 'ready';
+        }
+        return services().ads.isRewardedAvailable() ? 'ad' : 'sold_out';
+    }
+
     /** 使用一次道具：内部处理额度与广告 */
     use(id: PowerupId): void {
         if (this.disposed || this.busy) {
             return;
         }
-        if (!this.host.canExecute(id)) {
+
+        const state = this.getEntryState(id);
+        if (state === 'no_target' || state === 'sold_out') {
+            // 没有目标或广告不可用：不消耗、不请求，界面已按 sold_out 显示「已用完」
             return;
         }
-
-        if (this.getCount(id) > 0) {
+        if (state === 'ready') {
             this.consume(id);
             this.host.execute(id);
             return;
